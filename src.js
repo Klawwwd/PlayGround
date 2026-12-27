@@ -818,6 +818,7 @@ if (import.meta.env.DEV) {
     pose: (r, c) => life.poseOf(pieces.get(board[r][c])),
     lifeCount: () => life.count(),
     pick: (x, y) => pickSquare(x, y),
+    modelAt: (r, c) => pieces.get(board[r][c]),
     sampleLife: (seconds, r, c) => {
       life.update(seconds * 1000, 0.05, pieces.values(),
         selected ? pieces.get(selected.piece) : null, battle.activeModels());

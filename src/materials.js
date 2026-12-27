@@ -375,9 +375,3 @@ export const PALETTES = {
   },
 };
 
-export function addBase(root, P) {
-  add(root, G.cyl(0.36, 0.392, 0.058, 32), P.base, 0, 0.029, 0);
-  add(root, G.cyl(0.342, 0.358, 0.02, 32), P.armorDark, 0, 0.068, 0);
-  add(root, G.torus(0.383, 0.009, 8, 36), P.metal, 0, 0.058, 0, Math.PI / 2);
-  add(root, G.torus(0.342, 0.006, 6, 32), P.metal, 0, 0.078, 0, Math.PI / 2);
-}

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, MAT, PALETTES, TEX, add, addBase } from './materials.js';
+import { G, MAT, PALETTES, TEX, add } from './materials.js';
 import { loftY, tube, makeArm, batchGroup, heraldryMat, prng } from './sculpt.js';
 import { characterFor } from './roster.js';
 
@@ -128,7 +128,12 @@ function slotAccent(type, color, index) {
 function buildPalette(type, color, index, profile) {
   const base = PALETTES[color];
   const accentIdx = slotAccent(type, color, index);
-  const [primary, secondary] = ACCENTS[accentIdx];
+  // Madder, woad, ochre and iron-oxide dyes: muted and weathered, never
+  // bright tournament-livery colours.
+  const mute = hex => new THREE.Color(hex).lerp(new THREE.Color(0x4a4035), 0.38).multiplyScalar(0.76).getHex();
+  const [primaryRaw, secondaryRaw] = ACCENTS[accentIdx];
+  const primary = mute(primaryRaw);
+  const secondary = mute(secondaryRaw);
   const look = profile.look;
   const isFoot = type === 'p';
   const own = [];
@@ -660,7 +665,8 @@ function addJesterStaff(arm, P, style) {
 // ---------------------------------------------------------------------------
 // Natural-proportion body, clothing and wear
 // ---------------------------------------------------------------------------
-const BASE_H = 0.105;
+// Boots and hooves touch the marble square directly — no chess pedestal.
+const BASE_H = 0;
 
 const TORSO_PTS = [
   [0.0, 0.86], [0.142, 0.86], [0.16, 0.9], [0.152, 0.98], [0.156, 1.06],
@@ -768,31 +774,36 @@ function buildLegs(fig, P, opts = {}) {
   const { plate = false, worn = false, seed = 0, mesh = false, hoseMats = null } = opts;
   for (const s of [-1, 1]) {
     const legMat = hoseMats ? hoseMats[s < 0 ? 0 : 1] : P.hose;
-    const hip = V(s * (plate ? 0.092 : 0.088), 0.88, -0.004);
-    const knee = V(s * 0.102, 0.5, 0.022 + (worn ? (s > 0 ? 0.012 : -0.006) : 0));
-    const ankle = V(s * 0.1, 0.13, -0.004);
+    // Asymmetric planted stance: one foot set forward, knees softly bent to
+    // carry the weight of mail and plate instead of standing at attention.
+    const stagger = s > 0 ? 0.032 : -0.022;
+    const hip = V(s * (plate ? 0.094 : 0.09), 0.88, -0.004);
+    const knee = V(s * 0.108, 0.5, 0.034 + stagger * 0.5 + (worn ? (s > 0 ? 0.01 : -0.006) : 0));
+    const ankle = V(s * 0.112, 0.13, stagger);
     if (plate) {
       addLimb(fig, P.hose, 0.062, hip, knee);
-      addLimb(fig, P.armor, 0.08, V(s * 0.088, 0.86, 0.014), V(s * 0.102, 0.56, 0.03));
-      add(fig, G.sphere(0.074, 16, 12), P.armorHi, s * 0.102, 0.5, 0.036, 0, 0, 0, 1, 1, 1.05);
-      add(fig, G.torus(0.06, 0.014, 6, 18), P.metal, s * (0.102 + 0.07), 0.5, 0.03, 0, Math.PI / 2, 0, 1, 1, 0.5);
-      addLimb(fig, P.armor, 0.064, V(s * 0.102, 0.47, 0.008), V(s * 0.1, 0.14, 0));
-      add(fig, G.box(0.032, 0.27, 0.03), P.armorHi, s * 0.1, 0.3, 0.052, 0.05, 0, 0);
-      add(fig, G.sphere(0.07, 16, 12), P.armorDark, s * 0.1, 0.066, 0.042, 0, 0, 0, 1.0, 0.7, 1.95);
-      add(fig, G.sphere(0.045, 12, 10), P.armorHi, s * 0.1, 0.06, 0.16, 0, 0, 0, 1.0, 0.66, 1.15);
+      addLimb(fig, P.armor, 0.08, V(s * 0.088, 0.86, 0.014), V(s * 0.108, 0.56, 0.03 + stagger * 0.4));
+      add(fig, G.sphere(0.074, 16, 12), P.armorHi, s * 0.108, 0.5, 0.036 + stagger * 0.5, 0, 0, 0, 1, 1, 1.05);
+      add(fig, G.torus(0.06, 0.014, 6, 18), P.metal, s * (0.108 + 0.07), 0.5, 0.03 + stagger * 0.5, 0, Math.PI / 2, 0, 1, 1, 0.5);
+      addLimb(fig, P.armor, 0.064, V(s * 0.108, 0.47, 0.008 + stagger * 0.4), V(s * 0.112, 0.14, stagger));
+      add(fig, G.box(0.032, 0.27, 0.03), P.armorHi, s * 0.112, 0.3, 0.052 + stagger * 0.7, 0.05, 0, 0);
+      add(fig, G.box(0.128, 0.022, 0.245), P.sole, s * 0.112, 0.011, 0.078 + stagger);
+      add(fig, G.sphere(0.07, 16, 12), P.armorDark, s * 0.112, 0.049, 0.042 + stagger, 0, 0, 0, 1.0, 0.7, 1.95);
+      add(fig, G.sphere(0.045, 12, 10), P.armorHi, s * 0.112, 0.029, 0.16 + stagger, 0, 0, 0, 1.0, 0.64, 1.15);
       for (let i = 0; i < 3; i++) {
-        add(fig, G.box(0.08, 0.013, 0.012), P.metal, s * 0.1, 0.097 + i * 0.004, 0.075 + i * 0.045, 0.08, 0, 0);
+        add(fig, G.box(0.08, 0.013, 0.012), P.metal, s * 0.112, 0.097 + i * 0.004, 0.075 + stagger + i * 0.045, 0.08, 0, 0);
       }
     } else {
       addLimb(fig, legMat, 0.071, hip, knee);
-      add(fig, G.sphere(0.06, 14, 10), legMat, s * 0.102, 0.5, 0.03, 0, 0, 0, 1.0, 0.95, 1.05);
-      add(fig, G.sphere(0.05, 12, 10), plate || mesh ? P.metal : P.hose, s * 0.102, 0.515, 0.08, 0, 0, 0, 1.05, 0.9, 0.42);
-      addLimb(fig, plate || mesh ? P.hose : legMat, 0.052, V(s * 0.102, 0.46, 0), ankle);
+      add(fig, G.sphere(0.06, 14, 10), legMat, s * 0.108, 0.5, 0.03 + stagger * 0.5, 0, 0, 0, 1.0, 0.95, 1.05);
+      add(fig, G.sphere(0.05, 12, 10), plate || mesh ? P.metal : P.hose, s * 0.108, 0.515, 0.08 + stagger * 0.5, 0, 0, 0, 1.05, 0.9, 0.42);
+      addLimb(fig, plate || mesh ? P.hose : legMat, 0.052, V(s * 0.108, 0.46, 0), ankle);
       // Boot shaft with a wrapped leather cuff
-      addLimb(fig, P.leather, 0.058, V(s * 0.1, 0.23, 0.002), V(s * 0.1, 0.13, 0));
-      add(fig, G.torus(0.056, 0.013, 6, 16), P.leather, s * 0.1, 0.225, 0.004, Math.PI / 2, 0, 0);
-      add(fig, G.sphere(0.061, 16, 12), P.leather, s * 0.1, 0.066, 0.04, 0, 0, 0, 1.0, 0.72, 1.95);
-      add(fig, G.sphere(0.047, 14, 10), P.leather, s * 0.1, 0.06, 0.148, 0, 0, 0, 1.0, 0.64, 1.1);
+      addLimb(fig, P.leather, 0.058, V(s * 0.112, 0.23, 0.002 + stagger * 0.8), V(s * 0.112, 0.13, stagger));
+      add(fig, G.torus(0.056, 0.013, 6, 16), P.leather, s * 0.112, 0.225, 0.004 + stagger * 0.8, Math.PI / 2, 0, 0);
+      add(fig, G.box(0.122, 0.02, 0.235), P.sole, s * 0.112, 0.01, 0.074 + stagger);
+      add(fig, G.sphere(0.061, 16, 12), P.leather, s * 0.112, 0.044, 0.04 + stagger, 0, 0, 0, 1.0, 0.7, 1.95);
+      add(fig, G.sphere(0.047, 14, 10), P.leather, s * 0.112, 0.03, 0.148 + stagger, 0, 0, 0, 1.0, 0.62, 1.1);
       if (mesh) {
         for (let i = 0; i < 3; i++) {
           add(fig, G.box(0.082, 0.012, 0.01), P.metal, s * 0.1, 0.09 + i * 0.008, 0.075 + i * 0.04, 0.06, 0, 0);
@@ -1652,7 +1663,7 @@ function buildHorseLeg(fig, P, side, front, armored) {
   addLimb(fig, P.horse, 0.036, knee, fet);
   add(fig, G.sphere(0.046, 12, 8), P.horse, x, 0.155, zFet);
   // Hoof
-  add(fig, G.cyl(0.046, 0.06, 0.085, 14), P.hoof, x, 0.048, zFet + 0.012, 0, 0, 0, 1, 1, 0.95);
+  add(fig, G.cyl(0.046, 0.06, 0.085, 14), P.hoof, x, 0.0425, zFet + 0.012, 0, 0, 0, 1, 1, 0.95);
   add(fig, G.cyl(0.058, 0.062, 0.014, 14), P.armorDark, x, 0.092, zFet + 0.012);
   if (armored) {
     // Plate greaves with knee cops
@@ -1916,6 +1927,44 @@ function buildKnight(model, P, profile, index, color, emblem, gv) {
 }
 
 // ---------------------------------------------------------------------------
+// Chest / ribcage pivot
+// ---------------------------------------------------------------------------
+// Everything carried by the upper body (torso, cloak, shoulders, arms and head)
+// is re-parented into a pivoted chest group above the waist. Breathing expands
+// and lifts this ribcage; the head and arms follow it, while the legs and feet
+// remain fixed on the marble square. For the cavalry piece the pivot sits at
+// the horse's withers, so the barrel and rider breathe without moving hooves.
+const ARMOR_WEIGHT = { p: 0.55, r: 0.88, n: 0.94, b: 0.3, q: 0.64, k: 0.9 };
+
+function attachChest(fig, parts, type) {
+  const pivotY = type === 'n' ? 0.78 : 0.96;
+  const chest = new THREE.Group();
+  chest.position.y = pivotY;
+  fig.add(chest);
+
+  const pivots = [parts.head, parts.wArm, parts.sArm, parts.rider].filter(Boolean);
+  for (const child of [...fig.children]) {
+    if (child === chest) continue;
+    const isPivot = pivots.includes(child);
+    let upper = isPivot || child.position.y >= pivotY - 0.05;
+    if (!upper && child.isMesh) {
+      const geo = child.geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      const bb = geo.boundingBox;
+      const center = bb.getCenter(new THREE.Vector3()).applyEuler(child.rotation).multiply(child.scale);
+      const top = bb.max.y * child.scale.y + child.position.y;
+      upper = child.position.y + center.y >= pivotY - 0.06 || top >= pivotY + 0.24;
+    }
+    if (!upper) continue;
+    child.position.y -= pivotY;
+    chest.add(child);
+  }
+  parts.chest = chest;
+  parts.chestPivotY = pivotY;
+  return chest;
+}
+
+// ---------------------------------------------------------------------------
 // Piece factory
 // ---------------------------------------------------------------------------
 export function createPiece(type, color, index = 0, profileOverride = null) {
@@ -1931,7 +1980,6 @@ export function createPiece(type, color, index = 0, profileOverride = null) {
 
   const model = new THREE.Group();
   model.name = `${color}-${type}-${index}`;
-  addBase(model, P);
 
   let parts;
   try {
@@ -1947,12 +1995,22 @@ export function createPiece(type, color, index = 0, profileOverride = null) {
     matCache = null;
   }
 
-  // Merge meshes by material inside each animated pivot. Static base, torso,
-  // head and both arms stay separate so breathing, idle and battle animation
-  // can drive them without hundreds of draw calls per piece.
+  attachChest(parts.fig, parts, type);
+
+  // Merge static meshes by material inside each animated pivot so breathing,
+  // idle and battle animation stay separate without hundreds of draw calls.
   const ownSet = new Set(geos);
   batchGroup(model, [parts.fig], geos, ownSet);
-  batchGroup(parts.fig, [parts.head, parts.wArm, parts.sArm], geos, ownSet);
+  batchGroup(parts.fig, [parts.chest], geos, ownSet);
+  if (parts.rider) {
+    batchGroup(parts.chest, [parts.rider], geos, ownSet);
+    batchGroup(parts.rider, [parts.head, parts.wArm, parts.sArm], geos, ownSet);
+  } else {
+    batchGroup(parts.chest, [parts.head, parts.wArm, parts.sArm], geos, ownSet);
+  }
+  batchGroup(parts.head, [], geos, ownSet);
+  batchGroup(parts.wArm, [], geos, ownSet);
+  batchGroup(parts.sArm, [], geos, ownSet);
 
   model.userData = {
     ...model.userData,
@@ -1963,6 +2021,7 @@ export function createPiece(type, color, index = 0, profileOverride = null) {
     variant: `${color}-${type}-${index}-${profile.id}`,
     character: profile,
     figure: parts.fig,
+    chest: parts.chest,
     weaponArm: parts.wArm,
     shieldArm: parts.sArm,
     head: parts.head,
@@ -1971,13 +2030,17 @@ export function createPiece(type, color, index = 0, profileOverride = null) {
     rig: {
       baseY: BASE_H,
       baseScale: parts.fig.scale.clone(),
+      weight: ARMOR_WEIGHT[type] ?? 0.6,
+      chestPivotY: parts.chestPivotY,
       fig: parts.fig,
+      chest: parts.chest,
       head: parts.head,
       wArm: parts.wArm,
       sArm: parts.sArm,
       rider: parts.rider || null,
       home: {
         figX: parts.fig.position.x,
+        chestY: parts.chest.position.y,
         headY: parts.head.position.y,
         wArmY: parts.wArm.position.y,
         sArmY: parts.sArm.position.y,
