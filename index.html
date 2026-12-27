@@ -2,54 +2,169 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Obsidian Chess</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#141412" />
+  <title>Obsidian Chess — Battle on the Marble Court</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23141210'/%3E%3Cpath d='M16 4l3 5 4-1-2 5 4 3-4 2 2 6H9l2-6-4-2 4-3-2-5 4 1z' fill='%23c69b5b'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
-    :root { --gold:#c69b5b; --ink:#11100e; --cream:#eee8dc; }
+    :root { --gold:#c69b5b; --gold-soft:rgba(198,155,91,.55); --ink:#11100e; --cream:#eee8dc; --muted:#9c968b; }
     * { box-sizing:border-box; }
-    html,body,#app { width:100%; height:100%; margin:0; overflow:hidden; }
-    body { background:#171714; color:var(--cream); font-family:'DM Sans',sans-serif; }
-    #app { position:relative; }
-    canvas { display:block; width:100%; height:100%; }
-    .topbar { position:absolute; z-index:4; left:0; right:0; top:0; height:72px; display:flex; align-items:center; justify-content:space-between; padding:0 38px; background:linear-gradient(180deg,rgba(10,10,9,.72),transparent); pointer-events:none; }
+    html, body, #app { width:100%; height:100%; margin:0; overflow:hidden; }
+    body { background:#141412; color:var(--cream); font-family:'DM Sans', system-ui, sans-serif; -webkit-font-smoothing:antialiased; overscroll-behavior:none; }
+    #app { position:relative; background:radial-gradient(circle at 45% 42%, #2a2721 0%, #171613 58%, #0d0d0b 100%); }
+    canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:none; }
+    canvas:active { cursor:grabbing; }
+    .topbar { position:absolute; z-index:4; left:0; right:0; top:0; height:76px; display:flex; align-items:center; justify-content:space-between; padding:0 30px 0 36px; background:linear-gradient(180deg,rgba(10,10,9,.78),rgba(10,10,9,.22) 65%,transparent); pointer-events:none; }
     .brand { display:flex; align-items:center; gap:12px; }
-    .brandmark { width:34px;height:34px;border:1px solid rgba(198,155,91,.7);border-radius:50%;display:grid;place-items:center;color:var(--gold);font-family:'Cormorant Garamond';font-size:21px; }
-    .brandname { font-family:'Cormorant Garamond',serif; font-size:23px; letter-spacing:.04em; }
+    .brandmark { width:36px; height:36px; border:1px solid rgba(198,155,91,.72); border-radius:50%; display:grid; place-items:center; color:var(--gold); font-family:'Cormorant Garamond', Georgia, serif; font-size:22px; box-shadow:0 0 0 3px rgba(198,155,91,.06); }
+    .brand-copy { display:flex; flex-direction:column; line-height:1.05; }
+    .brandname { font-family:'Cormorant Garamond', Georgia, serif; font-size:24px; font-weight:700; letter-spacing:.035em; }
+    .brandsub { margin-top:3px; font-size:9px; letter-spacing:.24em; text-transform:uppercase; color:var(--gold); opacity:.85; }
     .controls { display:flex; gap:8px; pointer-events:auto; }
-    button { border:1px solid rgba(238,232,220,.15); background:rgba(20,20,18,.72); backdrop-filter:blur(8px); color:var(--cream); height:38px; min-width:38px; border-radius:4px; display:grid; place-items:center; cursor:pointer; transition:.2s; }
-    button:hover { border-color:var(--gold); color:var(--gold); }
-    button svg { width:17px;height:17px; fill:none; stroke:currentColor; stroke-width:1.7; }
-    .status { position:absolute; z-index:4; left:38px; bottom:34px; min-width:210px; }
-    .turnline { display:flex;align-items:center;gap:10px;margin-bottom:8px; }
-    .turn-dot { width:9px;height:9px;border-radius:50%;background:#f4f1e8;box-shadow:0 0 12px rgba(255,255,255,.35); }
-    .turn-dot.black { background:#3a3935;border:1px solid #777; }
-    .turnlabel { font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#b9b3a7; }
-    .status-title { font-family:'Cormorant Garamond',serif;font-size:27px;font-weight:600; }
-    .panel { position:absolute; z-index:4; right:28px; top:92px; width:230px; max-height:calc(100vh - 150px); border-left:1px solid rgba(238,232,220,.1); padding:2px 0 0 18px; }
-    .panel-head { display:flex;justify-content:space-between;align-items:center;padding-bottom:11px;border-bottom:1px solid rgba(238,232,220,.08); }
-    .panel-title { font-family:'Cormorant Garamond',serif;font-size:18px; }
-    .move-count { font-size:11px;color:#77736a; }
-    #moves { height:calc(100vh - 220px); overflow:auto; padding:8px 2px 12px 0; scrollbar-width:thin; scrollbar-color:#555 transparent; }
-    .move-row { display:grid;grid-template-columns:28px 1fr 1fr;align-items:center;height:32px;font-size:13px;color:#aaa49a; }
-    .move-no { color:#656159;font-size:11px; }
-    .move { color:#ddd7ca; }
-    .move.current { color:var(--gold); }
-    .hint { position:absolute;z-index:4;left:50%;bottom:28px;transform:translateX(-50%);font-size:11px;letter-spacing:.12em;color:#77736a;text-transform:uppercase; }
-    #toast { position:absolute;z-index:8;left:50%;top:82px;transform:translate(-50%,-12px);padding:9px 14px;border:1px solid rgba(198,155,91,.28);background:rgba(20,20,18,.88);font-size:12px;opacity:0;transition:.25s;pointer-events:none; }
-    #toast.show { opacity:1;transform:translate(-50%,0); }
-    @media(max-width:800px){ .topbar{height:58px;padding:0 16px}.brandname{font-size:19px}.brandmark{width:30px;height:30px}.panel{top:auto;bottom:72px;right:10px;width:150px;max-height:190px;padding-left:10px;background:rgba(15,15,13,.52);border:1px solid rgba(238,232,220,.08)}#moves{height:125px}.panel-head{padding:7px}.status{left:16px;bottom:18px}.status-title{font-size:20px}.hint{display:none}.controls{gap:5px}.controls button{width:34px;height:34px}}
+    button { border:1px solid rgba(238,232,220,.16); background:rgba(20,20,18,.68); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); color:var(--cream); height:38px; min-width:38px; border-radius:5px; display:grid; place-items:center; cursor:pointer; transition:border-color .2s, color .2s, transform .2s, background .2s; }
+    button:hover { border-color:var(--gold); color:var(--gold); background:rgba(28,26,22,.86); }
+    button:active { transform:translateY(1px); }
+    button:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+    button svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    .status { position:absolute; z-index:4; left:36px; bottom:32px; max-width:min(360px, 58vw); pointer-events:none; text-shadow:0 2px 16px rgba(0,0,0,.5); }
+    .turnline { display:flex; align-items:center; gap:10px; margin-bottom:7px; }
+    .turn-dot { width:9px; height:9px; border-radius:50%; background:#f4f1e8; box-shadow:0 0 12px rgba(255,255,255,.38); flex:none; }
+    .turn-dot.black { background:#3a3935; border:1px solid #8a8477; box-shadow:0 0 10px rgba(0,0,0,.5); }
+    .turnlabel { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:#b9b3a7; }
+    .status-title { font-family:'Cormorant Garamond', Georgia, serif; font-size:28px; font-weight:600; line-height:1.08; }
+    .status-title.battle { color:#efca8c; }
+    .panel { position:absolute; z-index:4; right:24px; top:92px; width:246px; height:min(610px, calc(100vh - 124px)); display:flex; flex-direction:column; padding:16px 14px 13px 16px; border:1px solid rgba(238,232,220,.09); border-radius:7px; background:linear-gradient(180deg,rgba(20,19,17,.66),rgba(16,15,13,.38)); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); box-shadow:0 18px 44px rgba(0,0,0,.22); }
+    .panel-head { display:flex; justify-content:space-between; align-items:baseline; padding-bottom:10px; border-bottom:1px solid rgba(238,232,220,.09); }
+    .panel-title { font-family:'Cormorant Garamond', Georgia, serif; font-size:20px; font-weight:600; letter-spacing:.02em; }
+    .move-count { font-size:10px; letter-spacing:.06em; color:#7f796f; }
+    #moves { flex:1; min-height:70px; overflow:auto; padding:8px 2px 10px 0; scrollbar-width:thin; scrollbar-color:#555 transparent; }
+    #moves::-webkit-scrollbar { width:4px; }
+    #moves::-webkit-scrollbar-thumb { background:#4d4840; border-radius:4px; }
+    .empty-moves { color:#6f6a61; font-size:12px; line-height:1.5; padding:8px 0; }
+    .move-row { display:grid; grid-template-columns:26px 1fr 1fr; align-items:center; height:31px; font-size:12.5px; color:#aaa49a; border-radius:4px; }
+    .move-row:nth-child(odd) { background:rgba(238,232,220,.025); }
+    .move-no { color:#656159; font-size:10px; padding-left:3px; }
+    .move { color:#d9d3c6; font-variant-numeric:tabular-nums; }
+    .move.current { color:var(--gold); font-weight:600; }
+    .roster { margin-top:6px; padding-top:10px; border-top:1px solid rgba(238,232,220,.09); }
+    .roster-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; font-size:9px; letter-spacing:.17em; text-transform:uppercase; color:#8d877c; }
+    .roster-head span:last-child { color:#6f6a61; letter-spacing:.08em; }
+    .roster-grid { display:grid; grid-template-columns:1fr 1fr; gap:5px 8px; }
+    .roster-item { display:flex; align-items:center; gap:5px; min-width:0; font-size:10.5px; color:#b8b2a6; white-space:nowrap; }
+    .roster-item .glyph { width:15px; flex:none; text-align:center; color:var(--gold); font-size:16px; line-height:1; font-family:'Cormorant Garamond', Georgia, serif; }
+    .fallen { margin-top:8px; padding-top:9px; border-top:1px solid rgba(238,232,220,.09); display:flex; flex-direction:column; min-height:0; }
+    .fallen-list { overflow:auto; max-height:118px; padding-right:2px; scrollbar-width:thin; scrollbar-color:#555 transparent; }
+    .fallen-list::-webkit-scrollbar { width:4px; }
+    .fallen-list::-webkit-scrollbar-thumb { background:#4d4840; border-radius:4px; }
+    .fallen-empty { font-size:11px; line-height:1.45; color:#6f6a61; padding:2px 0; }
+    .fallen-item { display:flex; align-items:center; gap:7px; width:100%; padding:4px 2px; border:0; background:none; color:#c9c2b5; font-family:inherit; font-size:11px; text-align:left; cursor:pointer; border-radius:3px; height:auto; min-width:0; }
+    .fallen-item:hover { color:var(--gold); background:rgba(238,232,220,.04); }
+    .fallen-item:active { transform:none; }
+    .fallen-dot { width:7px; height:7px; border-radius:50%; background:#eee8dc; flex:none; box-shadow:0 0 6px rgba(255,255,255,.3); }
+    .fallen-dot.black { background:#3a3935; border:1px solid #8a8477; box-shadow:none; }
+    .fallen-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .dossier { position:absolute; z-index:5; left:36px; bottom:128px; width:318px; padding:14px 16px 15px; border:1px solid rgba(238,232,220,.1); border-left:2px solid var(--gold-soft); border-radius:5px; background:linear-gradient(180deg,rgba(21,20,18,.82),rgba(16,15,13,.68)); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); box-shadow:0 16px 40px rgba(0,0,0,.28); pointer-events:none; transition:border-color .25s, background .25s, opacity .25s; }
+    .dossier.fallen { border-left-color:#c96a4e; background:linear-gradient(180deg,rgba(38,21,17,.86),rgba(21,15,13,.72)); }
+    .dossier-top { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+    .dossier-swatch { width:8px; height:8px; border-radius:50%; background:#f2eee4; box-shadow:0 0 8px rgba(255,255,255,.35); flex:none; }
+    .dossier-swatch.black { background:#3b3935; border:1px solid #8f887a; box-shadow:none; }
+    .dossier-eyebrow { font-size:9px; letter-spacing:.19em; text-transform:uppercase; color:var(--gold); }
+    .dossier.fallen .dossier-eyebrow { color:#e59a7e; }
+    .dossier-name { font-family:'Cormorant Garamond', Georgia, serif; font-size:23px; font-weight:700; line-height:1.08; color:#f2ead9; }
+    .dossier-title { margin-top:2px; font-size:11px; letter-spacing:.04em; color:#b6ad9c; }
+    .dossier-story { margin:8px 0 0; font-size:12px; line-height:1.5; color:#c5beb0; }
+    .dossier:not(.active) { opacity:.78; }
+    .dossier:not(.active) .dossier-name { font-size:19px; color:#d9d0bd; }
+    .hint { position:absolute; z-index:4; left:50%; bottom:26px; transform:translateX(-50%); font-size:10px; letter-spacing:.13em; color:#7d776d; text-transform:uppercase; text-align:center; white-space:nowrap; pointer-events:none; }
+    #toast { position:absolute; z-index:8; left:50%; top:84px; transform:translate(-50%,-12px); padding:10px 18px; border:1px solid rgba(198,155,91,.42); border-radius:4px; background:rgba(18,17,15,.9); box-shadow:0 10px 30px rgba(0,0,0,.35); font-family:'Cormorant Garamond', Georgia, serif; font-size:18px; letter-spacing:.03em; color:#f2dfb8; opacity:0; transition:opacity .25s, transform .25s; pointer-events:none; white-space:nowrap; text-align:center; }
+    #toast.show { opacity:1; transform:translate(-50%,0); }
+    #toast.casualty { border-color:rgba(214,106,78,.72); color:#ffd9c8; background:rgba(30,16,13,.92); }
+    @media(max-width:800px) {
+      .topbar { height:60px; padding:0 14px; }
+      .brandmark { width:31px; height:31px; font-size:19px; }
+      .brandname { font-size:20px; }
+      .brandsub { font-size:8px; }
+      .controls { gap:5px; }
+      .controls button { width:34px; height:34px; min-width:34px; }
+      .panel { top:auto; bottom:74px; right:9px; width:148px; height:auto; max-height:188px; padding:8px 8px 8px 10px; background:rgba(17,16,14,.62); }
+      .panel-head { padding-bottom:6px; }
+      .panel-title { font-size:16px; }
+      .move-count { font-size:9px; }
+      #moves { height:112px; flex:none; min-height:0; padding:5px 2px 4px 0; }
+      .move-row { height:26px; font-size:11px; grid-template-columns:20px 1fr 1fr; }
+      .roster, .fallen { display:none; }
+      .dossier { left:10px; bottom:86px; width:calc(100vw - 176px); max-width:268px; padding:9px 11px 10px; }
+      .dossier:not(.active) { display:none; }
+      .dossier-name { font-size:18px; }
+      .dossier-title { font-size:10px; }
+      .dossier-story { margin-top:5px; font-size:10.5px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+      .status { left:14px; bottom:18px; max-width:calc(100vw - 180px); }
+      .status-title { font-size:21px; }
+      .turnlabel { font-size:9px; letter-spacing:.15em; }
+      .hint { display:none; }
+      #toast { top:68px; font-size:15px; max-width:92vw; white-space:normal; }
+      #undo { display:none; }
+    }
+    @media(max-height:560px) {
+      .panel { top:72px; bottom:12px; height:auto; max-height:none; }
+      #moves { max-height:120px; }
+      .roster { display:none; }
+      .status { bottom:14px; }
+      .hint { display:none; }
+    }
   </style>
 </head>
-<body><div id="app">
-  <div class="topbar"><div class="brand"><div class="brandmark">♛</div><div class="brandname">Obsidian Chess</div></div><div class="controls">
-    <button id="undo" title="Undo move" aria-label="Undo move"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h9a6 6 0 0 1 6 6"/></svg></button>
-    <button id="rotate" title="Rotate board" aria-label="Rotate board"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.7"/><path d="M20 4v7h-7"/></svg></button>
-    <button id="reset" title="New game" aria-label="New game"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-  </div></div>
-  <div class="status"><div class="turnline"><div id="turnDot" class="turn-dot"></div><div id="turnLabel" class="turnlabel">White to move</div></div><div id="statusTitle" class="status-title">Select a piece</div></div>
-  <aside class="panel"><div class="panel-head"><div class="panel-title">Moves</div><div class="move-count" id="moveCount">0 moves</div></div><div id="moves"></div></aside>
-  <div class="hint">Click a piece, then choose a highlighted square</div><div id="toast"></div>
-</div><script type="module" src="/src.js"></script></body></html>
+<body>
+  <div id="app">
+    <div class="topbar">
+      <div class="brand">
+        <div class="brandmark">♛</div>
+        <div class="brand-copy">
+          <span class="brandname">Obsidian Chess</span>
+          <span class="brandsub">Battle on the Marble Court</span>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="undo" title="Undo last move" aria-label="Undo last move"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h9a6 6 0 0 1 6 6"/></svg></button>
+        <button id="rotate" title="Rotate camera" aria-label="Rotate camera to the other side of the board"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.7"/><path d="M20 4v7h-7"/></svg></button>
+        <button id="reset" title="New game" aria-label="Start a new game"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </div>
+    <div class="status">
+      <div class="turnline"><div id="turnDot" class="turn-dot"></div><div id="turnLabel" class="turnlabel">White to move</div></div>
+      <div id="statusTitle" class="status-title">Select a unit</div>
+    </div>
+    <aside class="panel">
+      <div class="panel-head"><div class="panel-title">Chronicle</div><div class="move-count" id="moveCount">0 moves</div></div>
+      <div id="moves"><div class="empty-moves">The court awaits your first command.</div></div>
+      <div class="roster">
+        <div class="roster-head"><span>The Court</span><span>32 named souls</span></div>
+        <div class="roster-grid">
+          <div class="roster-item"><span class="glyph">♙</span><span>Foot Soldier</span></div>
+          <div class="roster-item"><span class="glyph">♖</span><span>Tower Guard</span></div>
+          <div class="roster-item"><span class="glyph">♘</span><span>Cavalry</span></div>
+          <div class="roster-item"><span class="glyph">♗</span><span>Buffoon</span></div>
+          <div class="roster-item"><span class="glyph">♕</span><span>Queen</span></div>
+          <div class="roster-item"><span class="glyph">♔</span><span>King</span></div>
+        </div>
+      </div>
+      <div class="fallen">
+        <div class="roster-head"><span>The Fallen</span><span id="fallenCount">None yet</span></div>
+        <div class="fallen-list" id="fallenList"><div class="fallen-empty">No names on the memorial yet.</div></div>
+      </div>
+    </aside>
+    <aside id="dossier" class="dossier" aria-live="polite">
+      <div class="dossier-top"><span id="dossierSwatch" class="dossier-swatch"></span><span id="dossierEyebrow" class="dossier-eyebrow">The Marble Court</span></div>
+      <div id="dossierName" class="dossier-name">Thirty-two souls await</div>
+      <div id="dossierTitle" class="dossier-title">Every figure on the board is a person.</div>
+      <p id="dossierStory" class="dossier-story">Choose any soldier, guard, rider, buffoon, queen or king to read their name and story before you risk their life.</p>
+    </aside>
+    <div class="hint">Drag to orbit · Select a figure, then a highlighted square</div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="/src.js"></script>
+</body>
+</html>
