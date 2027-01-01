@@ -205,8 +205,8 @@ function tintFor(color, index, type) {
     h = Math.imul(h ^ (h >>> 7), 0x297a2d39); h ^= h >>> 15;
     return (h >>> 0) / 4294967296;
   };
-  const warm = (rng() - 0.5) * 0.12;       // -6% .. +6% warm/cool
-  const value = 1 + (rng() - 0.5) * 0.12;  // -6% .. +6% brightness
+  const warm = (rng() - 0.5) * 0.18;       // -9% .. +9% warm/cool
+  const value = 1 + (rng() - 0.5) * 0.18;  // -9% .. +9% brightness
   tint.r *= value * (1 + warm);
   tint.g *= value;
   tint.b *= value * (1 - warm);
@@ -227,8 +227,16 @@ export function createCharacterPiece(type, color, index = 0, profile) {
   const look = profile?.look || {};
   // Alternate shield/weapon side between otherwise identical-rank figures so
   // even the two guard, rider and buffoon sculpts read as different people.
-  const mirrorable = type === 'p' || type === 'r' || type === 'n' || type === 'b';
-  const mirror = mirrorable && ((index + (color === 'b' ? 1 : 0)) % 2 === 1) ? -1 : 1;
+  // Pawns spread their stance across both sides from their own name seed.
+  let mirror = 1;
+  if (type === 'p') {
+    const key = `${profile?.name || ''}${color}${index}`;
+    let h = 2166136261;
+    for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+    mirror = (h >>> 0) % 2 ? -1 : 1;
+  } else if (type === 'r' || type === 'n' || type === 'b') {
+    mirror = (index + (color === 'b' ? 1 : 0)) % 2 === 1 ? -1 : 1;
+  }
   fig.scale.set((look.build ?? 1) * mirror, look.height ?? 1, look.build ?? 1);
   model.add(fig);
 
