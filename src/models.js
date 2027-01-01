@@ -61,6 +61,27 @@ const prototypes = new Map();
 let loadedOnce = false;
 let loadPromise = null;
 
+// Meshopt-compressed glTF files store attributes as normalized integers
+// (KHR_mesh_quantization). Convert them to plain float32 buffers before
+// transforming or splitting so the baked vertices stay intact.
+function toFloatGeometry(geo) {
+  const out = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(geo.attributes)) {
+    const itemSize = attr.itemSize;
+    const arr = new Float32Array(attr.count * itemSize);
+    for (let i = 0; i < attr.count; i++) {
+      const o = i * itemSize;
+      arr[o] = attr.getX(i);
+      if (itemSize > 1) arr[o + 1] = attr.getY(i);
+      if (itemSize > 2) arr[o + 2] = attr.getZ(i);
+      if (itemSize > 3) arr[o + 3] = attr.getW(i);
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, itemSize));
+  }
+  if (geo.index) out.setIndex(Array.from(geo.index.array));
+  return out;
+}
+
 function splitGeometry(geo, splitY) {
   const pos = geo.attributes.position;
   const idx = geo.index ? geo.index.array : null;
@@ -92,7 +113,7 @@ function preparePrototype(name, gltf) {
   const sources = [];
   root.traverse(o => {
     if (o.isMesh && o.geometry?.attributes?.position) {
-      const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      const geo = toFloatGeometry(o.geometry).applyMatrix4(o.matrixWorld);
       geo.computeVertexNormals();
       sources.push({ geo, mat: o.material });
     }
@@ -155,7 +176,7 @@ export async function preloadCharacterModels() {
 
 export const realisticModelsReady = () => prototypes.size > 0;
 
-function modelKeyFor(type, index, profile) {
+function modelKeyFor(type, index, profile, color) {
   if (type === 'k') return prototypes.has('king') ? 'king' : 'guard';
   if (type === 'q') return prototypes.has('queen') ? 'queen' : 'buffoon';
   if (type === 'r') return prototypes.has('guard') ? 'guard' : 'soldier';
@@ -167,7 +188,7 @@ function modelKeyFor(type, index, profile) {
   const style = look.hairStyle;
   const isWoman = look.beard === 'none' && (style === 'braid' || style === 'long');
   if (prototypes.has('archer') && isWoman) return 'archer';
-  if (prototypes.has('veteran') && (style === 'bald' || (look.beard === 'full' && index >= 5))) return 'veteran';
+  if (prototypes.has('veteran') && (style === 'bald' || (color === 'b' && (index === 1 || index === 4)))) return 'veteran';
   if (prototypes.has('soldier')) return 'soldier';
   return prototypes.has('guard') ? 'guard' : prototypes.has('buffoon') ? 'buffoon' : null;
 }
@@ -194,7 +215,7 @@ function tintFor(color, index, type) {
 
 export function createCharacterPiece(type, color, index = 0, profile) {
   if (!prototypes.size) return null;
-  const key = modelKeyFor(type, index, profile);
+  const key = modelKeyFor(type, index, profile, color);
   const proto = (key && prototypes.get(key)) || prototypes.get('soldier') || prototypes.values().next().value;
   if (!proto) return null;
 
