@@ -187,7 +187,10 @@ function modelKeyFor(type, index, profile, color) {
   const look = profile?.look || {};
   const style = look.hairStyle;
   const isWoman = look.beard === 'none' && (style === 'braid' || style === 'long');
-  if (prototypes.has('archer') && isWoman) return 'archer';
+  // Archers are men from the levy: the wavy-haired marksmen of each court,
+  // plus Cedric Ash on the Obsidian side.
+  const isArcher = !isWoman && style !== 'bald' && (style === 'wavy' || (color === 'b' && index === 0));
+  if (prototypes.has('archer') && isArcher) return 'archer';
   if (prototypes.has('veteran') && (style === 'bald' || (color === 'b' && (index === 1 || index === 4)))) return 'veteran';
   if (prototypes.has('soldier')) return 'soldier';
   return prototypes.has('guard') ? 'guard' : prototypes.has('buffoon') ? 'buffoon' : null;
