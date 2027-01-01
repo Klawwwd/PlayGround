@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const MODEL_FILES = {
   soldier: 'models/soldier.glb',
@@ -54,7 +55,7 @@ const ARMOR_WEIGHT = { p: 0.55, r: 0.88, n: 0.94, b: 0.3, q: 0.64, k: 0.9 };
 // while keeping all fabric, skin and steel detail. Small per-piece variations
 // keep repeated ranks from looking stamped from one mold.
 const WHITE_TINTS = [0xfff6e6, 0xf4e9d8, 0xece1d0, 0xfaf0df, 0xf6ecda];
-const BLACK_TINTS = [0x5f6675, 0x505767, 0x6a7180, 0x575e6d, 0x626978];
+const BLACK_TINTS = [0x7c8394, 0x6e7586, 0x878e9f, 0x747b8c, 0x808798];
 
 const prototypes = new Map();
 let loadedOnce = false;
@@ -138,6 +139,7 @@ export async function preloadCharacterModels() {
   if (loadedOnce) return loadPromise;
   loadedOnce = true;
   const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const entries = Object.entries(MODEL_FILES);
   loadPromise = Promise.all(entries.map(async ([name, rel]) => {
     try {
