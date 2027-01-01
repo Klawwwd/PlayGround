@@ -27,6 +27,7 @@ const CH = {
   figX:    [n => n.fig.position.x,         (n, v) => n.fig.position.x = v],
   figY:    [n => n.fig.position.y,         (n, v) => n.fig.position.y = v],
   figRX:   [n => n.fig.rotation.x,         (n, v) => n.fig.rotation.x = v],
+  figRY:   [n => n.fig.rotation.y,         (n, v) => n.fig.rotation.y = v],
   figRZ:   [n => n.fig.rotation.z,         (n, v) => n.fig.rotation.z = v],
   chestX:  [n => n.chest.position.x,       (n, v) => n.chest.position.x = v],
   chestY:  [n => n.chest.position.y,       (n, v) => n.chest.position.y = v],
@@ -83,6 +84,7 @@ function targetPose(model, st, t) {
     figX: rig.home.figX,
     figY: rig.baseY,
     figRX: 0.012 + 0.026 * w,        // center of mass forward over the feet
+    figRY: 0,
     figRZ: 0,
     chestX: 0,
     chestY: rig.home.chestY + shoulder + settled + S * 0.004,
@@ -197,6 +199,44 @@ function targetPose(model, st, t) {
       v.wArmRZ += 0.16 * S;
       v.sArmRX -= 0.22 * S;
       v.headRX += 0.08 * F - 0.05 * S;
+    }
+  }
+
+  // Baked realistic sculpts cannot articulate head and arms independently, so
+  // keep the waist seam nearly still and carry breathing, posture and selection
+  // through the planted whole figure instead. Feet remain at rig.baseY.
+  if (model.userData.realistic) {
+    v.chestRX *= 0.22;
+    v.chestRY *= 0.22;
+    v.chestRZ *= 0.22;
+    v.chestX *= 0.4;
+    v.chestSX = 1 + (v.chestSX - 1) * 0.55;
+    v.chestSY = 1 + (v.chestSY - 1) * 0.55;
+    v.chestSZ = 1 + (v.chestSZ - 1) * 0.55;
+    v.figY += breath * 0.0025 * (1 - 0.5 * w);
+    if (S > 0.001) {
+      if (kind === 'p') {
+        v.figRX -= 0.035 * S + 0.02 * F;
+        v.figY += 0.012 * S;
+      } else if (kind === 'r') {
+        v.figRZ += 0.016 * S;
+        v.figRX += 0.022 * S;
+        v.figY += 0.006 * S;
+      } else if (kind === 'n') {
+        v.figRX -= 0.025 * S;
+        v.figY += 0.008 * S;
+      } else if (kind === 'b') {
+        v.figRX += 0.085 * S + 0.1 * F;
+        v.figRZ += 0.03 * S + 0.05 * F;
+      } else if (kind === 'q') {
+        v.figRX -= 0.035 * S;
+        v.figRY += 0.07 * F;
+        v.figY += 0.014 * S;
+      } else {
+        v.figRX -= 0.03 * S;
+        v.figRY += 0.04 * S + 0.03 * F;
+        v.figY += 0.011 * S;
+      }
     }
   }
   return v;

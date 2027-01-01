@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BOARD_TOP, PIECE_NAMES, squareX, squareZ } from './src/materials.js';
 import { createPiece } from './src/figures.js';
+import { preloadCharacterModels, createCharacterPiece } from './src/models.js';
 import { createBattleSystem } from './src/battle.js';
 import { createLifeSystem } from './src/animation.js';
 import { buildArena } from './src/board.js';
@@ -34,7 +35,7 @@ scene.fog = new THREE.FogExp2(0x0d0c0a, 0.018);
 const narrow = () => innerWidth / innerHeight < 0.85;
 const camera = new THREE.PerspectiveCamera(narrow() ? 42 : 33, innerWidth / innerHeight, 0.1, 120);
 if (narrow()) camera.position.set(0, 18.2, 20.4);
-else camera.position.set(0.25, 10.1, 11.3);
+else camera.position.set(1.2, 14.0, 11.3);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -59,7 +60,7 @@ controls.dampingFactor = 0.065;
 controls.rotateSpeed = 0.62;
 controls.zoomSpeed = 0.75;
 controls.enablePan = false;
-controls.target.set(narrow() ? 0 : 0.25, narrow() ? 0.05 : 0.18, 0);
+controls.target.set(narrow() ? 0 : 1.2, narrow() ? 0.05 : 0, narrow() ? 0 : -0.1);
 controls.minDistance = 7;
 controls.maxDistance = narrow() ? 42 : 23;
 controls.minPolarAngle = 0.42;
@@ -155,7 +156,8 @@ function slotFor(type, c) {
 
 function placePiece(piece, r, c) {
   if (!piece.character) piece.character = characterFor(piece.type, piece.color, piece.index ?? 0);
-  const model = createPiece(piece.type, piece.color, piece.index ?? 0, piece.character);
+  const model = createCharacterPiece(piece.type, piece.color, piece.index ?? 0, piece.character)
+    || createPiece(piece.type, piece.color, piece.index ?? 0, piece.character);
   model.position.set(squareX(c), BOARD_TOP, squareZ(r));
   model.userData.piece = piece;
   model.userData.r = r;
@@ -712,8 +714,8 @@ function onResize() {
   camera.updateProjectionMatrix();
   if (wasNarrow !== nowNarrow) {
     if (nowNarrow) camera.position.set(0, 18.2, 20.4);
-    else camera.position.set(0.25, 10.1, 11.3);
-    controls.target.set(nowNarrow ? 0 : 0.25, nowNarrow ? 0.05 : 0.18, 0);
+    else camera.position.set(1.2, 14.0, 11.3);
+    controls.target.set(nowNarrow ? 0 : 1.2, nowNarrow ? 0.05 : 0, nowNarrow ? 0 : -0.1);
     controls.maxDistance = nowNarrow ? 42 : 23;
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -776,9 +778,6 @@ function animate(now) {
 // ---------------------------------------------------------------------------
 // Boot and dev helpers
 // ---------------------------------------------------------------------------
-resetGame(false);
-requestAnimationFrame(animate);
-
 if (import.meta.env.DEV) {
   window.__chessDev = {
     screenOf(r, c, y = 0.85) {
@@ -824,5 +823,28 @@ if (import.meta.env.DEV) {
         selected ? pieces.get(selected.piece) : null, battle.activeModels());
       return r === undefined ? null : life.poseOf(pieces.get(board[r][c]));
     },
+    modelsReady: () => [...pieces.values()].filter(m => m.userData.realistic).length,
+    setView: (x, y, z, tx = 0, ty = 0.8, tz = 0) => {
+      camera.position.set(x, y, z);
+      controls.target.set(tx, ty, tz);
+      controls.update();
+      renderer.render(scene, camera);
+    },
   };
 }
+
+(async function boot() {
+  try {
+    await preloadCharacterModels();
+  } catch (err) {
+    console.warn('[court] character models failed to load, using procedural figures.', err);
+  }
+  resetGame(false);
+  lastFrame = performance.now();
+  requestAnimationFrame(animate);
+  const curtain = document.getElementById('boot');
+  if (curtain) {
+    curtain.classList.add('done');
+    setTimeout(() => curtain.remove(), 650);
+  }
+})();

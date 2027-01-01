@@ -128,14 +128,19 @@ function slotAccent(type, color, index) {
 function buildPalette(type, color, index, profile) {
   const base = PALETTES[color];
   const accentIdx = slotAccent(type, color, index);
-  // Madder, woad, ochre and iron-oxide dyes: muted and weathered, never
-  // bright tournament-livery colours.
-  const mute = hex => new THREE.Color(hex).lerp(new THREE.Color(0x4a4035), 0.38).multiplyScalar(0.76).getHex();
-  const [primaryRaw, secondaryRaw] = ACCENTS[accentIdx];
-  const primary = mute(primaryRaw);
-  const secondary = mute(secondaryRaw);
   const look = profile.look;
   const isFoot = type === 'p';
+  // Madder, woad, ochre and iron-oxide dyes: muted, dirt-darkened and never
+  // bright tournament-livery colours. Ranked figures keep a little more dye
+  // depth than the campaign-worn line.
+  const mute = (hex, keep = 0) => new THREE.Color(hex)
+    .lerp(new THREE.Color(0x4a4136), 0.56 - keep * 0.22)
+    .multiplyScalar(0.7 + keep * 0.16)
+    .getHex();
+  const [primaryRaw, secondaryRaw] = ACCENTS[accentIdx];
+  const dyeKeep = isFoot ? 0 : 0.45;
+  const primary = mute(primaryRaw, dyeKeep);
+  const secondary = mute(secondaryRaw, dyeKeep);
   const own = [];
   const P = { ...base, accentIdx, look };
 
@@ -152,23 +157,29 @@ function buildPalette(type, color, index, profile) {
     tracked('clothAlt', clothMat(secondary));
   }
 
+  // Real skin, hair and eyes: texture break-up and low-contrast facial tones
+  // stop the faces reading as painted porcelain or plastic.
+  const skinHex = new THREE.Color(look.skin).lerp(new THREE.Color(0x9e806b), 0.16).multiplyScalar(0.9).getHex();
+  const hairHex = new THREE.Color(look.hair).lerp(new THREE.Color(0x2c2119), 0.1).getHex();
   tracked('gem', stdMat(secondary, isFoot ? 0.5 : 0.22, isFoot ? 0.12 : 0.3));
-  tracked('skin', stdMat(look.skin, 0.68, 0));
-  tracked('hair', stdMat(look.hair, 0.88, 0));
-  tracked('sclera', stdMat(0xd6cec1, 0.36, 0));
-  tracked('iris', stdMat(look.eye, 0.3, 0));
-  tracked('brow', stdMat(new THREE.Color(look.hair).multiplyScalar(0.72).getHex(), 0.9, 0));
-  tracked('lip', stdMat(new THREE.Color(look.skin).multiplyScalar(0.8).lerp(new THREE.Color(0x8a4b45), 0.34).getHex(), 0.56, 0));
+  tracked('skin', stdMat(skinHex, 0.63, 0, 'skin', 0.003));
+  tracked('hair', stdMat(hairHex, 0.93, 0, 'horse', 0.009));
+  tracked('sclera', stdMat(0x918677, 0.52, 0));
+  tracked('iris', stdMat(new THREE.Color(look.eye).multiplyScalar(0.68).getHex(), 0.36, 0));
+  tracked('brow', stdMat(new THREE.Color(hairHex).multiplyScalar(0.6).getHex(), 0.94, 0));
+  tracked('lip', stdMat(new THREE.Color(skinHex).multiplyScalar(0.76).lerp(new THREE.Color(0x6d443d), 0.4).getHex(), 0.62, 0));
+  tracked('socket', stdMat(new THREE.Color(skinHex).multiplyScalar(0.54).lerp(new THREE.Color(0x4a3027), 0.38).getHex(), 0.76, 0));
+  tracked('stubble', stdMat(new THREE.Color(skinHex).lerp(new THREE.Color(hairHex), 0.52).multiplyScalar(0.68).getHex(), 0.9, 0));
 
-  const mailCol = color === 'w' ? (isFoot ? 0x6f695f : 0xb6b3aa) : (isFoot ? 0x2b2926 : 0x4a4843);
+  const mailCol = color === 'w' ? (isFoot ? 0x676158 : 0x807e77) : (isFoot ? 0x2b2926 : 0x45433f);
   tracked('mail', isFoot ? stdMat(mailCol, 0.64, 0.42) : stdMat(mailCol, 0.42, 0.68));
 
   const hoseCol = color === 'w' ? (isFoot ? 0x4d4032 : 0x3c3a34) : (isFoot ? 0x231f1b : 0x1c1a18);
   tracked('hose', stdMat(hoseCol, 0.9, 0.01));
   tracked('sole', stdMat(0x1b1511, 0.86, 0.02));
   tracked('hoof', stdMat(0x1f1a16, 0.48, 0.08));
-  tracked('fur', stdMat(color === 'w' ? 0xd9cfbc : 0x2e2823, 0.95, 0));
-  tracked('furDark', stdMat(color === 'w' ? 0x4c4034 : 0x6f6254, 0.95, 0));
+  tracked('fur', stdMat(color === 'w' ? 0x8e8474 : 0x29231e, 0.96, 0, 'horse', 0.02));
+  tracked('furDark', stdMat(color === 'w' ? 0x373029 : 0x61574a, 0.96, 0));
 
   if (isFoot) {
     tracked('patch', stdMat(color === 'w' ? 0x9a8362 : 0x6d5a45, 0.97, 0));
@@ -296,8 +307,12 @@ function addHair(head, P, look) {
 }
 
 function addMoustache(head, P) {
+  // A restrained, natural moustache following the upper lip rather than two
+  // protruding blocks.
   for (const s of [-1, 1]) {
-    add(head, G.box(0.036, 0.011, 0.016), P.hair, s * 0.023, -0.035, 0.091, 0, 0, -s * 0.24);
+    add(head, ownGeo(tube([
+      V(s * 0.004, -0.043, 0.094), V(s * 0.019, -0.041, 0.091), V(s * 0.032, -0.048, 0.083),
+    ], [0.0045, 0.006, 0.003], { radial: 7, steps: 6 })), P.hair);
   }
 }
 
@@ -305,102 +320,131 @@ function addBeard(head, P, look) {
   const kind = look.beard || 'none';
   if (kind === 'none') return;
   if (kind === 'stubble') {
-    add(head, G.sphere(0.074, 18, 12), P.hair, 0, -0.062, 0.026, 0, 0, 0, 0.94, 0.72, 0.84);
+    // Soft five-o'clock shadow concentrated on jaw and chin.
+    add(head, G.sphere(0.069, 18, 12), P.stubble, 0, -0.066, 0.02, 0.06, 0, 0, 0.96, 0.72, 0.78);
+    add(head, G.sphere(0.024, 12, 8), P.stubble, 0, -0.044, 0.083, 0, 0, 0, 1.45, 0.42, 0.42);
     return;
   }
   addMoustache(head, P);
   if (kind === 'moustache') {
-    add(head, G.sphere(0.034, 12, 8), P.hair, 0, -0.074, 0.076, 0, 0, 0, 1.0, 0.55, 0.45);
+    add(head, G.sphere(0.025, 12, 8), P.hair, 0, -0.066, 0.069, 0, 0, 0, 1.1, 0.48, 0.42);
     return;
   }
   if (kind === 'short') {
-    add(head, G.sphere(0.08, 18, 12), P.hair, 0, -0.072, 0.028, 0, 0, 0, 1.0, 0.82, 0.86);
-  } else {
-    add(head, G.sphere(0.088, 18, 12), P.hair, 0, -0.092, 0.025, 0, 0, 0, 1.04, 1.02, 0.86);
+    add(head, G.sphere(0.074, 18, 12), P.hair, 0, -0.076, 0.02, 0.5, 0, 0, 0.94, 0.78, 0.78);
     for (const s of [-1, 1]) {
-      add(head, G.sphere(0.04, 12, 10), P.hair, s * 0.072, -0.04, 0.03, 0, 0, 0, 0.52, 1.35, 0.85);
+      add(head, G.sphere(0.034, 12, 8), P.hair, s * 0.064, -0.03, 0.028, 0, 0, s * 0.1, 0.42, 1.1, 0.68);
+    }
+  } else {
+    // Long full beards follow the jaw line and taper instead of forming a ball.
+    add(head, ownGeo(loftY([
+      { y: -0.194, rx: 0.026, rz: 0.026, oz: 0.05 },
+      { y: -0.142, rx: 0.052, rz: 0.054, oz: 0.044 },
+      { y: -0.086, rx: 0.072, rz: 0.072, oz: 0.026 },
+      { y: -0.036, rx: 0.07, rz: 0.066, oz: 0.012 },
+    ], { radial: 20, subdiv: 3, folds: 0.035, foldFreq: 7, uvScale: 2 })), P.hair);
+    for (const s of [-1, 1]) {
+      add(head, G.sphere(0.033, 12, 8), P.hair, s * 0.065, -0.034, 0.026, 0, 0, s * 0.1, 0.42, 1.12, 0.66);
     }
     if (kind === 'forked') {
       for (const s of [-1, 1]) {
-        add(head, G.cone(0.028, 0.13, 8), P.hair, s * 0.034, -0.185, 0.064, 0, 0, Math.PI);
+        add(head, G.cone(0.021, 0.095, 8), P.hair, s * 0.026, -0.195, 0.058, 0, 0, Math.PI);
       }
     }
   }
 }
 
 function addCoifBack(head, P) {
-  add(head, G.dome(0.109, 20, 10), P.mail, 0, 0.04, -0.012, 0, 0, 0, 0.99, 0.94, 1.02);
-  add(head, G.sphere(0.106, 18, 14), P.mail, 0, -0.02, -0.05, 0, 0, 0, 1.0, 1.05, 0.64);
-  add(head, G.torus(0.108, 0.02, 8, 22), P.mail, 0, -0.085, -0.025, Math.PI / 2, 0, 0, 1, 1, 0.9);
+  add(head, G.dome(0.102, 20, 10), P.mail, 0, 0.038, -0.012, 0, 0, 0, 0.99, 0.94, 1.02);
+  add(head, G.sphere(0.1, 18, 14), P.mail, 0, -0.02, -0.048, 0, 0, 0, 1.0, 1.04, 0.64);
+  add(head, G.torus(0.099, 0.016, 8, 22), P.mail, 0, -0.082, -0.025, Math.PI / 2, 0, 0, 1, 1, 0.9);
 }
 
 function addHumanHead(fig, P, look, y = 1.46) {
   const head = new THREE.Group();
   head.position.y = y;
+  // Slightly smaller, more adult cranium-to-body ratio than a toy soldier.
+  head.scale.setScalar(0.91);
   fig.add(head);
 
-  // Neck and throat
+  // Neck and throat: long enough to read as a real person carrying weight.
   add(head, ownGeo(tube([
-    V(0, -0.205, -0.012), V(0, -0.15, -0.008), V(0, -0.09, 0.002),
-  ], [0.053, 0.046, 0.05], { radial: 14, steps: 8 })), P.skin);
+    V(0, -0.208, -0.016), V(0, -0.15, -0.01), V(0, -0.088, 0.002),
+  ], [0.056, 0.048, 0.052], { radial: 14, steps: 8 })), P.skin);
+  // Sternomastoid tendons and the hollow of the throat.
+  for (const s of [-1, 1]) {
+    addLimb(head, P.socket, 0.008, V(s * 0.036, -0.19, 0.012), V(s * 0.02, -0.105, 0.03));
+  }
 
-  // Sculpted cranium, temples, cheekbones and tapering jaw
+  // Sculpted cranium: flat temple planes, prominent cheekbones, tapered jaw.
   add(head, ownGeo(loftY([
-    { y: -0.108, rx: 0.038, rz: 0.049, oz: 0.03 },
-    { y: -0.086, rx: 0.062, rz: 0.072, oz: 0.026 },
-    { y: -0.048, rx: 0.078, rz: 0.086, oz: 0.016 },
-    { y: -0.006, rx: 0.086, rz: 0.094, oz: 0.008 },
-    { y: 0.038, rx: 0.09, rz: 0.096, oz: 0.002 },
-    { y: 0.082, rx: 0.086, rz: 0.092, oz: -0.006 },
-    { y: 0.114, rx: 0.062, rz: 0.07, oz: -0.01 },
-    { y: 0.13, rx: 0.018, rz: 0.022, oz: -0.012 },
+    { y: -0.108, rx: 0.034, rz: 0.045, oz: 0.028 },
+    { y: -0.088, rx: 0.056, rz: 0.064, oz: 0.024 },
+    { y: -0.052, rx: 0.073, rz: 0.08, oz: 0.015 },
+    { y: -0.012, rx: 0.083, rz: 0.088, oz: 0.008 },
+    { y: 0.032, rx: 0.087, rz: 0.092, oz: 0.002 },
+    { y: 0.076, rx: 0.084, rz: 0.088, oz: -0.006 },
+    { y: 0.108, rx: 0.06, rz: 0.066, oz: -0.01 },
+    { y: 0.124, rx: 0.016, rz: 0.02, oz: -0.012 },
   ], { radial: 28, subdiv: 4, uvScale: 1.6 })), P.skin);
 
-  // Brow ridge, cheekbones and chin
+  // Brow ridge and chin
   add(head, ownGeo(tube([
-    V(-0.078, 0.042, 0.062), V(-0.036, 0.05, 0.087), V(0, 0.046, 0.093),
-    V(0.036, 0.05, 0.087), V(0.078, 0.042, 0.062),
-  ], [0.011, 0.014, 0.012, 0.014, 0.011], { radial: 10, steps: 12 })), P.skin);
-  add(head, G.sphere(0.033, 14, 10), P.skin, 0, -0.084, 0.072, 0, 0, 0, 1.15, 0.68, 0.78);
+    V(-0.074, 0.04, 0.06), V(-0.034, 0.048, 0.084), V(0, 0.044, 0.09),
+    V(0.034, 0.048, 0.084), V(0.074, 0.04, 0.06),
+  ], [0.009, 0.012, 0.01, 0.012, 0.009], { radial: 10, steps: 12 })), P.skin);
+  add(head, G.sphere(0.029, 14, 10), P.skin, 0, -0.086, 0.07, 0, 0, 0, 1.04, 0.62, 0.72);
 
   for (const s of [-1, 1]) {
     // Cheekbone and hollow beneath it
-    add(head, G.sphere(0.034, 12, 10), P.skin, s * 0.058, -0.018, 0.064, 0, 0, 0, 0.95, 0.8, 0.65);
+    add(head, G.sphere(0.029, 12, 10), P.skin, s * 0.056, -0.014, 0.066, 0, 0, 0, 0.9, 0.66, 0.5);
+    add(head, G.sphere(0.018, 10, 8), P.socket, s * 0.052, -0.044, 0.064, 0, 0, 0, 0.85, 0.95, 0.4);
     // Jaw angle
-    add(head, G.sphere(0.03, 12, 10), P.skin, s * 0.062, -0.068, 0.026, 0, 0, 0, 0.8, 0.9, 0.9);
+    add(head, G.sphere(0.027, 12, 10), P.skin, s * 0.058, -0.07, 0.025, 0, 0, 0, 0.78, 0.9, 0.86);
     // Ear with an outer helix and inner concha
-    add(head, G.sphere(0.025, 12, 10), P.skin, s * 0.09, -0.008, -0.006, 0, 0, s * 0.12, 0.38, 1.15, 0.72);
-    add(head, G.sphere(0.012, 10, 8), P.lip, s * 0.094, -0.01, 0.002, 0, 0, 0, 0.3, 0.85, 0.5);
-    // Eye socket, eyeball, iris, pupil and lids
-    add(head, G.sphere(0.021, 12, 10), P.lip, s * 0.036, 0.012, 0.078, 0, 0, 0, 1.15, 0.75, 0.4);
-    add(head, G.sphere(0.0145, 12, 8), P.sclera, s * 0.036, 0.012, 0.084, 0, 0, 0, 1.08, 0.64, 0.5);
-    add(head, G.sphere(0.0075, 10, 8), P.iris, s * 0.036, 0.012, 0.091, 0, 0, 0, 0.95, 0.95, 0.45);
-    add(head, G.sphere(0.0038, 8, 6), MAT.eye, s * 0.036, 0.012, 0.094, 0, 0, 0, 1, 1, 0.5);
+    add(head, G.sphere(0.021, 12, 10), P.skin, s * 0.086, -0.008, -0.006, 0, 0, s * 0.12, 0.34, 1.05, 0.62);
+    add(head, G.sphere(0.011, 10, 8), P.socket, s * 0.09, -0.01, 0.001, 0, 0, 0, 0.28, 0.8, 0.44);
+
+    // Recessed eye: a dark socket, a narrow shadowed sclera barely showing,
+    // dark iris and pupil, then a heavy upper lid. No protruding white balls.
+    add(head, G.sphere(0.024, 12, 10), P.socket, s * 0.034, 0.011, 0.077, 0, 0, 0, 1.18, 0.62, 0.34);
+    add(head, G.sphere(0.0112, 12, 8), P.sclera, s * 0.034, 0.011, 0.0835, 0, 0, 0, 1.18, 0.45, 0.34);
+    add(head, G.sphere(0.0058, 10, 8), P.iris, s * 0.034, 0.011, 0.088, 0, 0, 0, 0.92, 0.84, 0.28);
+    add(head, G.sphere(0.003, 8, 6), MAT.eye, s * 0.034, 0.011, 0.09, 0, 0, 0, 0.95, 0.95, 0.28);
     add(head, ownGeo(tube([
-      V(s * 0.018, 0.019, 0.086), V(s * 0.036, 0.025, 0.092), V(s * 0.055, 0.019, 0.083),
-    ], [0.0035, 0.005, 0.0035], { radial: 6, steps: 6 })), P.skin);
+      V(s * 0.018, 0.02, 0.081), V(s * 0.034, 0.0245, 0.089), V(s * 0.053, 0.018, 0.08),
+    ], [0.0034, 0.0045, 0.0032], { radial: 7, steps: 6 })), P.skin);
     add(head, ownGeo(tube([
-      V(s * 0.017, 0.04, 0.084), V(s * 0.037, 0.047, 0.09), V(s * 0.06, 0.039, 0.08),
-    ], [0.0045, 0.006, 0.0045], { radial: 6, steps: 6 })), P.brow);
+      V(s * 0.02, 0.004, 0.081), V(s * 0.034, 0.0015, 0.087), V(s * 0.05, 0.006, 0.08),
+    ], [0.0024, 0.003, 0.0022], { radial: 6, steps: 6 })), P.socket);
+    // Natural, low-set brows drawn in toward the bridge for a stern look.
+    add(head, ownGeo(tube([
+      V(s * 0.014, 0.033, 0.086), V(s * 0.035, 0.042, 0.092), V(s * 0.061, 0.032, 0.08),
+    ], [0.0036, 0.0052, 0.0028], { radial: 7, steps: 6 })), P.brow);
   }
 
-  // Nose bridge, tip, alae and shadowed nostrils
+  // Nose: narrow bridge, restrained tip and alae, shadowed nostrils.
   add(head, ownGeo(tube([
-    V(0, 0.038, 0.088), V(0, 0.004, 0.098), V(0, -0.028, 0.111),
-  ], [0.011, 0.0115, 0.013], { radial: 10, steps: 8 })), P.skin);
-  add(head, G.sphere(0.012, 10, 8), P.skin, 0, -0.028, 0.108, 0, 0, 0, 1.3, 0.75, 0.8);
+    V(0, 0.036, 0.085), V(0, 0.004, 0.096), V(0, -0.025, 0.106),
+  ], [0.0075, 0.008, 0.009], { radial: 10, steps: 8 })), P.skin);
+  add(head, G.sphere(0.0102, 10, 8), P.skin, 0, -0.026, 0.103, 0, 0, 0, 1.18, 0.68, 0.78);
+  add(head, G.sphere(0.0062, 8, 6), P.socket, 0, -0.036, 0.096, 0, 0, 0, 1.15, 0.36, 0.45);
   for (const s of [-1, 1]) {
-    add(head, G.sphere(0.009, 8, 6), P.skin, s * 0.014, -0.032, 0.102, 0, 0, 0, 1, 0.7, 0.7);
-    add(head, G.sphere(0.004, 8, 6), MAT.eye, s * 0.012, -0.036, 0.108, 0, 0, 0, 1, 0.5, 0.5);
+    add(head, G.sphere(0.0072, 8, 6), P.skin, s * 0.0118, -0.03, 0.099, 0, 0, 0, 0.95, 0.68, 0.7);
+    add(head, G.sphere(0.0034, 8, 6), MAT.eye, s * 0.0105, -0.035, 0.1035, 0, 0, 0, 1, 0.42, 0.42);
   }
 
-  // Upper and lower lip with a slight seam
+  // Muted upper and lower lips; a thin crease rather than two bright tubes.
   add(head, ownGeo(tube([
-    V(-0.028, -0.056, 0.086), V(0, -0.052, 0.094), V(0.028, -0.056, 0.086),
-  ], [0.005, 0.007, 0.005], { radial: 8, steps: 8 })), P.lip);
+    V(-0.022, -0.055, 0.083), V(-0.008, -0.0525, 0.088), V(0, -0.0535, 0.0895),
+    V(0.008, -0.0525, 0.088), V(0.022, -0.055, 0.083),
+  ], [0.0034, 0.0045, 0.0052, 0.0045, 0.0034], { radial: 7, steps: 8 })), P.lip);
   add(head, ownGeo(tube([
-    V(-0.025, -0.065, 0.084), V(0, -0.067, 0.091), V(0.025, -0.065, 0.084),
-  ], [0.0055, 0.0075, 0.0055], { radial: 8, steps: 8 })), P.lip);
+    V(-0.02, -0.062, 0.082), V(0, -0.0635, 0.088), V(0.02, -0.062, 0.082),
+  ], [0.0038, 0.0052, 0.0038], { radial: 7, steps: 8 })), P.lip);
+  add(head, ownGeo(tube([
+    V(-0.021, -0.0585, 0.0855), V(0, -0.058, 0.0905), V(0.021, -0.0585, 0.0855),
+  ], [0.0015, 0.0018, 0.0015], { radial: 6, steps: 6 })), P.socket);
 
   addHair(head, P, look);
   addBeard(head, P, look);
@@ -408,53 +452,53 @@ function addHumanHead(fig, P, look, y = 1.46) {
 }
 
 function addKettleHelm(head, P, worn) {
-  add(head, G.dome(0.112, 22, 10), P.armorHi, 0, 0.054, -0.006, 0, 0, 0, 1.01, 1.02, 1.03);
-  add(head, G.cyl(0.162, 0.176, 0.022, 28), worn ? P.armorDark : P.armor, 0, 0.055, 0);
-  add(head, G.torus(0.112, 0.011, 8, 24), P.metal, 0, 0.058, -0.004, Math.PI / 2);
-  add(head, G.sphere(0.024, 12, 8), P.metal, 0, 0.168, -0.004);
+  add(head, G.dome(0.103, 22, 10), P.armorHi, 0, 0.052, -0.006, 0, 0, 0, 1.0, 1.0, 1.02);
+  add(head, G.cyl(0.132, 0.148, 0.018, 28), worn ? P.armorDark : P.armor, 0, 0.054, 0);
+  add(head, G.torus(0.103, 0.009, 8, 24), P.metal, 0, 0.056, -0.004, Math.PI / 2);
+  add(head, G.cyl(0.012, 0.02, 0.03, 10), P.metal, 0, 0.154, -0.004);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    add(head, G.sphere(0.008, 8, 6), P.metal, Math.sin(a) * 0.158, 0.068, Math.cos(a) * 0.158);
+    add(head, G.sphere(0.0065, 8, 6), P.metal, Math.sin(a) * 0.134, 0.063, Math.cos(a) * 0.134);
   }
 }
 
 function addSallet(head, P, worn) {
-  add(head, G.dome(0.112, 22, 10), P.armorHi, 0, 0.05, -0.012, 0, 0, 0, 1.0, 1.08, 1.14);
-  add(head, G.sphere(0.102, 18, 12), worn ? P.armorDark : P.armor, 0, 0.012, -0.072, 0, 0, 0, 1.0, 0.92, 0.86);
-  add(head, G.torus(0.11, 0.011, 8, 24), P.metal, 0, 0.054, -0.018, Math.PI / 2);
-  add(head, G.box(0.17, 0.026, 0.07), P.armor, 0, 0.1, 0.045, -0.42, 0, 0);
-  add(head, G.box(0.018, 0.075, 0.02), P.metal, 0, 0.008, 0.104, 0, 0, 0);
+  add(head, G.dome(0.101, 22, 10), P.armorHi, 0, 0.05, -0.012, 0, 0, 0, 0.99, 1.04, 1.1);
+  add(head, G.sphere(0.094, 18, 12), worn ? P.armorDark : P.armor, 0, 0.014, -0.068, 0, 0, 0, 1.0, 0.88, 0.8);
+  add(head, G.torus(0.1, 0.009, 8, 24), P.metal, 0, 0.054, -0.018, Math.PI / 2);
+  add(head, G.box(0.152, 0.022, 0.06), P.armor, 0, 0.096, 0.044, -0.4, 0, 0);
+  add(head, G.box(0.013, 0.068, 0.016), P.metal, 0, 0.008, 0.097, 0, 0, 0);
   for (let i = 0; i < 5; i++) {
-    add(head, G.sphere(0.008, 8, 6), P.metal, (i - 2) * 0.035, 0.055, 0.099 - Math.abs(i - 2) * 0.008);
+    add(head, G.sphere(0.0065, 8, 6), P.metal, (i - 2) * 0.03, 0.055, 0.091 - Math.abs(i - 2) * 0.008);
   }
 }
 
 function addBascinetOpen(head, P, worn) {
   addCoifBack(head, P);
-  add(head, G.dome(0.108, 22, 12), P.armorHi, 0, 0.062, -0.012, 0, 0, 0, 1.0, 1.22, 1.05);
-  add(head, G.cyl(0.013, 0.026, 0.06, 10), P.metal, 0, 0.202, -0.016);
-  add(head, G.torus(0.108, 0.011, 8, 22), P.metal, 0, 0.066, -0.012, Math.PI / 2);
+  add(head, G.dome(0.099, 22, 12), P.armorHi, 0, 0.06, -0.012, 0, 0, 0, 0.99, 1.16, 1.02);
+  add(head, G.cyl(0.011, 0.022, 0.045, 10), P.metal, 0, 0.186, -0.016);
+  add(head, G.torus(0.099, 0.009, 8, 22), P.metal, 0, 0.064, -0.012, Math.PI / 2);
   for (const s of [-1, 1]) {
-    add(head, G.sphere(0.045, 12, 10), worn ? P.armorDark : P.armor, s * 0.083, -0.008, 0.022, 0, 0, s * 0.1, 0.5, 1.35, 0.95);
+    add(head, G.sphere(0.038, 12, 10), worn ? P.armorDark : P.armor, s * 0.077, -0.008, 0.022, 0, 0, s * 0.1, 0.44, 1.25, 0.85);
   }
-  add(head, G.box(0.018, 0.09, 0.02), P.metal, 0, 0.012, 0.104, 0, 0, 0);
+  add(head, G.box(0.014, 0.078, 0.016), P.metal, 0, 0.012, 0.097, 0, 0, 0);
   for (let i = 0; i < 6; i++) {
-    add(head, G.sphere(0.007, 8, 6), P.metal, Math.sin(i * 1.05) * 0.1, 0.071, 0.012 + Math.cos(i * 1.05) * 0.1);
+    add(head, G.sphere(0.006, 8, 6), P.metal, Math.sin(i * 1.05) * 0.092, 0.068, 0.012 + Math.cos(i * 1.05) * 0.092);
   }
 }
 
 function addBascinetClosed(head, P) {
   addCoifBack(head, P);
-  add(head, G.dome(0.108, 22, 12), P.armorHi, 0, 0.06, -0.012, 0, 0, 0, 1.0, 1.22, 1.06);
-  add(head, G.cyl(0.013, 0.026, 0.06, 10), P.metal, 0, 0.2, -0.016);
-  add(head, G.sphere(0.104, 18, 12), P.armorHi, 0, 0.005, 0.042, 0, 0, 0, 0.96, 0.92, 0.82);
-  add(head, G.box(0.17, 0.019, 0.026), MAT.eye, 0, 0.033, 0.121);
-  add(head, G.box(0.158, 0.022, 0.03), P.metal, 0, 0.058, 0.119);
-  add(head, G.cone(0.036, 0.12, 10), P.armor, 0, 0.004, 0.128, Math.PI / 2, 0, 0);
+  add(head, G.dome(0.101, 22, 12), P.armorHi, 0, 0.058, -0.012, 0, 0, 0, 1.0, 1.18, 1.04);
+  add(head, G.cyl(0.013, 0.026, 0.06, 10), P.metal, 0, 0.19, -0.016);
+  add(head, G.sphere(0.096, 18, 12), P.armorHi, 0, 0.005, 0.042, 0, 0, 0, 0.95, 0.9, 0.8);
+  add(head, G.box(0.156, 0.018, 0.024), MAT.eye, 0, 0.033, 0.112);
+  add(head, G.box(0.146, 0.02, 0.028), P.metal, 0, 0.056, 0.11);
+  add(head, G.cone(0.032, 0.1, 10), P.armor, 0, 0.004, 0.115, Math.PI / 2, 0, 0);
   for (let i = 0; i < 4; i++) {
-    for (const s of [-1, 1]) add(head, G.sphere(0.007, 8, 6), MAT.eye, s * (0.035 + i * 0.014), -0.035 - i * 0.014, 0.112);
+    for (const s of [-1, 1]) add(head, G.sphere(0.0065, 8, 6), MAT.eye, s * (0.032 + i * 0.013), -0.033 - i * 0.013, 0.103);
   }
-  add(head, G.torus(0.106, 0.012, 8, 24), P.metal, 0, 0.064, -0.012, Math.PI / 2);
+  add(head, G.torus(0.098, 0.01, 8, 24), P.metal, 0, 0.062, -0.012, Math.PI / 2);
 }
 
 function addGreatHelm(head, P) {
@@ -479,14 +523,14 @@ function addGreatHelm(head, P) {
 }
 
 function addBarbute(head, P) {
-  add(head, G.dome(0.112, 22, 10), P.armorHi, 0, 0.055, -0.008, 0, 0, 0, 1.0, 1.12, 1.05);
-  add(head, G.sphere(0.104, 18, 12), P.armor, 0, -0.025, -0.042, 0, 0, 0, 1.02, 0.95, 0.82);
+  add(head, G.dome(0.102, 22, 10), P.armorHi, 0, 0.054, -0.008, 0, 0, 0, 1.0, 1.1, 1.04);
+  add(head, G.sphere(0.097, 18, 12), P.armor, 0, -0.022, -0.038, 0, 0, 0, 1.02, 0.93, 0.82);
   for (const s of [-1, 1]) {
-    add(head, G.sphere(0.055, 14, 10), P.armor, s * 0.079, -0.032, 0.018, 0, 0, 0, 0.52, 1.15, 0.95);
+    add(head, G.sphere(0.049, 14, 10), P.armor, s * 0.073, -0.03, 0.018, 0, 0, 0, 0.48, 1.12, 0.92);
   }
-  add(head, G.torus(0.11, 0.012, 8, 24), P.metal, 0, 0.058, -0.008, Math.PI / 2);
-  add(head, G.box(0.018, 0.09, 0.02), P.metal, 0, 0.008, 0.104, 0, 0, 0);
-  add(head, G.cyl(0.015, 0.03, 0.055, 10), P.metal, 0, 0.188, -0.012);
+  add(head, G.torus(0.101, 0.009, 8, 24), P.metal, 0, 0.056, -0.008, Math.PI / 2);
+  add(head, G.box(0.014, 0.08, 0.016), P.metal, 0, 0.008, 0.097, 0, 0, 0);
+  add(head, G.cyl(0.013, 0.026, 0.048, 10), P.metal, 0, 0.176, -0.012);
 }
 
 // ---------------------------------------------------------------------------
@@ -1100,24 +1144,24 @@ function addJesterBells(arm, P, side = -1) {
 // Headgear
 // ---------------------------------------------------------------------------
 function addArmingCap(head, P, mat, worn = false) {
-  add(head, G.dome(0.109, 20, 10), mat, 0, 0.028, -0.008, 0.04, 0, 0, 1.0, 1.16, 1.04);
-  add(head, G.torus(0.104, 0.014, 6, 20), worn ? P.leather : P.clothAlt, 0, 0.04, -0.006, Math.PI / 2, 0, 0, 1, 1.0, 1);
+  add(head, G.dome(0.101, 20, 10), mat, 0, 0.028, -0.008, 0.04, 0, 0, 1.0, 1.12, 1.02);
+  add(head, G.torus(0.097, 0.012, 6, 20), worn ? P.leather : P.clothAlt, 0, 0.038, -0.006, Math.PI / 2, 0, 0, 1, 1.0, 1);
   if (worn) {
-    addPatch(head, P, 0.035, 0.1, 0.072, 0.055, 0.045, 0.3);
+    addPatch(head, P, 0.035, 0.094, 0.065, 0.05, 0.04, 0.3);
   } else {
-    add(head, G.sphere(0.02, 10, 8), P.metal, 0, 0.075, 0.093, 0, 0, 0, 1, 1, 0.5);
+    add(head, G.sphere(0.018, 10, 8), P.metal, 0, 0.072, 0.086, 0, 0, 0, 1, 1, 0.5);
   }
 }
 
 function addHood(head, P, mat, worn = false) {
-  add(head, G.dome(0.118, 20, 10), mat, 0, 0.03, -0.012, 0.04, 0, 0, 0.99, 1.12, 1.04);
-  add(head, G.sphere(0.116, 18, 14), mat, 0, -0.018, -0.052, 0, 0, 0, 0.99, 1.06, 0.62);
+  add(head, G.dome(0.108, 20, 10), mat, 0, 0.03, -0.012, 0.04, 0, 0, 0.99, 1.09, 1.03);
+  add(head, G.sphere(0.106, 18, 14), mat, 0, -0.018, -0.05, 0, 0, 0, 0.99, 1.04, 0.62);
   for (const s of [-1, 1]) {
-    add(head, G.sphere(0.05, 12, 10), mat, s * 0.094, -0.05, 0.005, 0, 0, s * 0.1, 0.46, 1.5, 1.0);
+    add(head, G.sphere(0.044, 12, 10), mat, s * 0.088, -0.052, 0.004, 0, 0, s * 0.1, 0.44, 1.45, 0.96);
   }
-  add(head, G.torus(0.094, 0.03, 8, 20), mat, 0, -0.075, -0.008, Math.PI / 2, 0, 0, 1, 0.9, 1);
+  add(head, G.torus(0.087, 0.026, 8, 20), mat, 0, -0.073, -0.008, Math.PI / 2, 0, 0, 1, 0.9, 1);
   // Pointed tail draping behind the shoulder
-  addLimb(head, mat, 0.038, V(0, -0.03, -0.075), V(0.02, -0.22, -0.11));
+  addLimb(head, mat, 0.034, V(0, -0.03, -0.072), V(0.02, -0.22, -0.105));
   if (worn) {
     add(head, G.box(0.04, 0.11, 0.014), P.patch, -0.07, -0.11, 0.035, 0, -0.5, 0.2);
     add(head, G.box(0.022, 0.09, 0.016), P.wear, 0.06, -0.02, 0.062, 0.2, 0.4, 0.3);
@@ -1141,12 +1185,12 @@ function addKettleDented(head, P, seed = 0) {
 }
 
 function addMailCollar(head, P) {
-  add(head, G.torus(0.095, 0.036, 8, 20), P.mail, 0, -0.12, -0.012, Math.PI / 2, 0, 0, 1.05, 0.95, 1.1);
+  add(head, G.torus(0.088, 0.032, 8, 20), P.mail, 0, -0.12, -0.012, Math.PI / 2, 0, 0, 1.05, 0.95, 1.1);
 }
 
 function addEyepatch(head, P, side = -1) {
-  add(head, G.sphere(0.03, 12, 8), P.leather, side * 0.036, 0.012, 0.094, 0, 0, 0, 1.05, 0.95, 0.34);
-  add(head, G.torus(0.101, 0.008, 6, 24), P.leather, 0, 0.012, -0.004, 0, 0, 0.22, 0.95, 0.8, 1.0);
+  add(head, G.sphere(0.025, 12, 8), P.leather, side * 0.034, 0.012, 0.087, 0, 0, 0, 1.05, 0.88, 0.3);
+  add(head, G.torus(0.095, 0.006, 6, 24), P.leather, 0, 0.012, -0.004, 0, 0, 0.22, 0.95, 0.8, 1.0);
 }
 
 function addPlume(head, P, mat = P.clothAlt, h = 0.22, back = 0.13) {
@@ -1341,19 +1385,19 @@ function buildRook(model, P, profile, index, color, emblem) {
   addTorso(fig, P, { mode: 'plate' });
 
   // Heraldic tabard hanging from the belt and a full-length guard's cloak
-  add(fig, G.box(0.27, 0.5, 0.024), P.cloth, 0, 0.92, 0.142, 0.015, 0, 0);
-  add(fig, G.box(0.27, 0.5, 0.024), P.cloth, 0, 0.92, -0.138, -0.015, 0, 0);
+  add(fig, G.box(0.245, 0.5, 0.022), P.cloth, 0, 0.92, 0.142, 0.015, 0, 0);
+  add(fig, G.box(0.245, 0.5, 0.022), P.cloth, 0, 0.92, -0.138, -0.015, 0, 0);
   for (const s of [-1, 1]) {
-    add(fig, G.box(0.024, 0.5, 0.026), P.metal, s * 0.128, 0.92, 0.146);
-    add(fig, G.box(0.024, 0.5, 0.026), P.metal, s * 0.128, 0.92, -0.142);
+    add(fig, G.box(0.02, 0.5, 0.024), P.metal, s * 0.116, 0.92, 0.146);
+    add(fig, G.box(0.02, 0.5, 0.024), P.metal, s * 0.116, 0.92, -0.142);
   }
   addEmblem(fig, 0, 0.96, 0.158, P, emblem, 0.9);
   add(fig, G.torus(0.24, 0.016, 6, 22), P.metal, 0, 0.68, 0.0, Math.PI / 2, 0, 0, 1, 0.44, 1);
   addBelt(fig, P, 1.0, 0.172, P.leather, true, true);
 
-  addCloak(fig, P, 0.2, 0.355, 0.82, 0.93, -0.04, 0.02, P.clothAlt, false);
-  add(fig, G.torus(0.355, 0.016, 6, 26, Math.PI), P.metal, 0, 0.52, -0.04, -Math.PI / 2, 0, 0);
-  add(fig, G.torus(0.19, 0.052, 10, 24, Math.PI), P.fur, 0, 1.365, -0.02, Math.PI / 2, 0, 0, 1.02, 1, 1.1);
+  addCloak(fig, P, 0.2, 0.315, 0.82, 0.93, -0.04, 0.02, P.clothAlt, false);
+  add(fig, G.torus(0.315, 0.013, 6, 26, Math.PI), P.metal, 0, 0.52, -0.04, -Math.PI / 2, 0, 0);
+  add(fig, G.torus(0.172, 0.036, 10, 24, Math.PI), P.fur, 0, 1.368, -0.02, Math.PI / 2, 0, 0, 1.02, 1, 1.12);
 
   const wArm = makeArm(P, 1, {
     armR: 0.064, upperMat: P.armor, foreMat: P.armorHi, handMat: P.leather, shoulderMat: P.armor,
@@ -1392,35 +1436,36 @@ function buildRook(model, P, profile, index, color, emblem) {
 
 function addJesterCap(head, P, index) {
   const c1 = P.cloth, c2 = P.clothAlt;
-  add(head, G.torus(0.103, 0.02, 8, 24), P.metal, 0, 0.052, -0.004, Math.PI / 2, 0, 0, 1, 0.94, 1);
+  add(head, G.torus(0.097, 0.016, 8, 24), P.leather, 0, 0.052, -0.004, Math.PI / 2, 0, 0, 1, 0.94, 1);
+  // Soft, drooping cloth tails weighted with small bells: a real court fool's
+  // hood rather than rigid cone horns.
+  add(head, G.dome(0.101, 20, 10), c1, 0, 0.034, -0.01, 0.04, 0, 0, 1.0, 1.04, 1.02);
+  add(head, G.sphere(0.102, 18, 14), c1, 0, -0.018, -0.048, 0, 0, 0, 0.99, 1.02, 0.62);
   if (index % 2 === 0) {
-    // Three-horned fool's cap with bells
     for (const s of [-1, 1]) {
-      add(head, G.cone(0.052, 0.25, 10), s < 0 ? c1 : c2, s * 0.1, 0.16, -0.006, 0, 0, -s * 0.64, 0.85, 1, 0.95);
-      add(head, G.sphere(0.05, 12, 10), s < 0 ? c2 : c1, s * 0.066, 0.085, 0.0, 0, 0, -s * 0.5, 0.78, 0.8, 0.85);
-      add(head, G.sphere(0.032, 12, 10), P.metal, s * 0.172, 0.258, -0.006);
-      add(head, G.torus(0.018, 0.006, 5, 12), P.gem, s * 0.172, 0.258, 0.026);
+      const mat = s < 0 ? c2 : c1;
+      add(head, ownGeo(tube([
+        V(s * 0.03, 0.078, -0.008), V(s * 0.092, 0.13, -0.018),
+        V(s * 0.132, 0.11, -0.07), V(s * 0.142, 0.058, -0.115),
+      ], [0.04, 0.036, 0.025, 0.012], { radial: 10, steps: 8 })), mat);
+      add(head, G.sphere(0.019, 10, 8), P.metal, s * 0.142, 0.046, -0.118);
     }
-    add(head, G.cone(0.046, 0.21, 10), c2, 0, 0.17, -0.075, -0.62, 0, 0, 0.85, 1, 0.9);
-    add(head, G.sphere(0.03, 12, 10), P.metal, 0, 0.255, -0.142);
-    add(head, G.box(0.02, 0.03, 0.15), c1, 0, 0.108, 0.0, 0.1, 0, 0);
   } else {
-    // Asymmetric coxcomb hood with a long tail and rows of bells
-    add(head, G.dome(0.112, 20, 10), c1, 0, 0.032, -0.01, 0.04, 0, 0, 1.0, 1.15, 1.05);
-    add(head, G.sphere(0.112, 18, 14), c1, 0, -0.02, -0.05, 0, 0, 0, 0.98, 1.06, 0.62);
-    addLimb(head, c2, 0.05, V(0.01, 0.11, 0.0), V(0.06, 0.22, -0.06));
-    addLimb(head, c2, 0.04, V(0.06, 0.22, -0.06), V(0.1, 0.22, -0.19));
-    addLimb(head, c1, 0.03, V(0.1, 0.22, -0.19), V(0.09, 0.14, -0.31));
+    // Low asymmetric coxcomb with one long tail and a few small bells.
+    addLimb(head, c2, 0.042, V(0.01, 0.105, 0.0), V(0.055, 0.185, -0.055));
+    addLimb(head, c2, 0.033, V(0.055, 0.185, -0.055), V(0.095, 0.17, -0.17));
+    addLimb(head, c1, 0.024, V(0.095, 0.17, -0.17), V(0.088, 0.12, -0.28));
     for (let i = 0; i < 3; i++) {
-      const p = i === 0 ? [0.05, 0.245, -0.05] : i === 1 ? [0.115, 0.235, -0.16] : [0.11, 0.16, -0.29];
-      add(head, G.sphere(0.023, 10, 8), P.metal, p[0], p[1], p[2]);
+      const p = i === 0 ? [0.05, 0.2, -0.05] : i === 1 ? [0.105, 0.18, -0.15] : [0.093, 0.13, -0.27];
+      add(head, G.sphere(0.017, 10, 8), P.metal, p[0], p[1], p[2]);
     }
     for (let i = 0; i < 4; i++) {
       const a = -0.7 + i * 0.45;
-      add(head, G.sphere(0.016, 8, 6), i % 2 ? P.metal : P.gem, Math.sin(a) * 0.1, 0.075 + Math.cos(a) * 0.07, 0.04 + Math.cos(a) * 0.06);
+      add(head, G.sphere(0.012, 8, 6), i % 2 ? P.metal : P.gem, Math.sin(a) * 0.092, 0.069 + Math.cos(a) * 0.055, 0.04 + Math.cos(a) * 0.05);
     }
-    add(head, G.box(0.14, 0.28, 0.02), c2, -0.06, -0.13, -0.06, 0.15, 0.55, 0.18);
+    add(head, G.box(0.12, 0.24, 0.018), c2, -0.055, -0.12, -0.06, 0.15, 0.55, 0.18);
   }
+  add(head, G.torus(0.09, 0.006, 6, 20), c2, 0, 0.032, -0.006, Math.PI / 2 + 0.12, 0, 0, 1, 0.95, 1);
 }
 
 function buildBuffoon(model, P, profile, index, color, emblem) {
@@ -1462,10 +1507,10 @@ function buildBuffoon(model, P, profile, index, color, emblem) {
     add(fig, G.sphere(0.022, 8, 6), P.metal, Math.sin(a) * 0.17, 0.955, Math.cos(a) * 0.127);
   }
 
-  // Layered ruff collar
-  add(fig, G.torus(0.105, 0.05, 10, 24), P.ruff, 0, 1.405, 0.0, Math.PI / 2, 0, 0, 1, 0.8, 1);
-  add(fig, G.torus(0.135, 0.042, 10, 24), P.ruff, 0, 1.385, 0.0, Math.PI / 2, 0, 0, 1, 0.78, 1);
-  add(fig, G.torus(0.16, 0.03, 8, 24), P.ruff, 0, 1.362, 0.0, Math.PI / 2, 0, 0, 1, 0.76, 1);
+  // Restrained linen ruff collar
+  add(fig, G.torus(0.095, 0.032, 10, 24), P.ruff, 0, 1.402, 0.0, Math.PI / 2, 0, 0, 1, 0.8, 1);
+  add(fig, G.torus(0.114, 0.026, 10, 24), P.ruff, 0, 1.386, 0.0, Math.PI / 2, 0, 0, 1, 0.78, 1);
+  add(fig, G.torus(0.132, 0.018, 8, 24), P.ruff, 0, 1.368, 0.0, Math.PI / 2, 0, 0, 1, 0.76, 1);
 
   const wArm = makeArm(P, 1, {
     armR: 0.05, upperMat: P.cloth, foreMat: P.clothAlt, handMat: P.skin, shoulderMat: P.cloth,
@@ -1504,44 +1549,45 @@ function buildQueen(model, P, profile, index, color, emblem) {
   fig.scale.set(look.build ?? 1, look.height ?? 1, look.build ?? 1);
   model.add(fig);
 
-  // Floor-length gown: a full sweeping skirt with a front overskirt
+  // Floor-length gown: a natural waist and hips under a restrained heavy silk
+  // skirt rather than a wide bell-shaped chess base.
   const skirtPts = [
-    [0.0, 0.04], [0.34, 0.04], [0.325, 0.11], [0.28, 0.42], [0.225, 0.75], [0.166, 1.02], [0.0, 1.02],
+    [0.0, 0.04], [0.292, 0.04], [0.283, 0.11], [0.247, 0.42], [0.205, 0.75], [0.158, 1.02], [0.0, 1.02],
   ];
-  addLathe(fig, skirtPts, P.cloth, 0.8, 34, 0.045);
-  add(fig, G.torus(0.338, 0.018, 8, 34), P.metal, 0, 0.055, 0, Math.PI / 2, 0, 0, 1, 0.8, 1);
-  add(fig, G.torus(0.327, 0.009, 6, 34), P.clothAlt, 0, 0.095, 0, Math.PI / 2, 0, 0, 1, 0.8, 1);
+  addLathe(fig, skirtPts, P.cloth, 0.78, 34, 0.032);
+  add(fig, G.torus(0.29, 0.013, 8, 34), P.metal, 0, 0.053, 0, Math.PI / 2, 0, 0, 1, 0.78, 1);
+  add(fig, G.torus(0.282, 0.007, 6, 34), P.clothAlt, 0, 0.09, 0, Math.PI / 2, 0, 0, 1, 0.78, 1);
   // Embroidered gold motifs down the skirt
   for (let i = 0; i < 5; i++) {
     const y = 0.2 + i * 0.17;
-    const r = 0.31 - i * 0.027;
-    add(fig, G.box(0.04, 0.075, 0.014), P.metal, 0, y, r * 0.8 + 0.012, -0.15, 0, Math.PI / 4);
-    add(fig, G.sphere(0.014, 8, 6), P.gem, 0, y, r * 0.8 + 0.022);
+    const r = 0.272 - i * 0.024;
+    add(fig, G.box(0.034, 0.065, 0.012), P.metal, 0, y, r * 0.78 + 0.011, -0.15, 0, Math.PI / 4);
+    add(fig, G.sphere(0.012, 8, 6), P.gem, 0, y, r * 0.78 + 0.02);
   }
   // Front overskirt in the accent cloth, edged in gold
   const overGeo = ownGeo(loftY([
-    { y: 0.04, rx: 0.33, rz: 0.27 },
-    { y: 0.5, rx: 0.25, rz: 0.205 },
-    { y: 0.99, rx: 0.172, rz: 0.14 },
+    { y: 0.04, rx: 0.284, rz: 0.224 },
+    { y: 0.5, rx: 0.218, rz: 0.176 },
+    { y: 0.99, rx: 0.16, rz: 0.13 },
   ], {
-    radial: 18, subdiv: 4, arc: [-0.62, 0.62], folds: 0.028, foldFreq: 7,
-    hem: th => 0.014 * Math.sin(5 * th), uvScale: 2,
+    radial: 18, subdiv: 4, arc: [-0.62, 0.62], folds: 0.024, foldFreq: 7,
+    hem: th => 0.011 * Math.sin(5 * th), uvScale: 2,
   }));
   add(fig, overGeo, P.clothAlt);
   for (const s of [-1, 1]) {
-    addLimb(fig, P.metal, 0.013, V(s * 0.1, 0.99, 0.147), V(s * 0.19, 0.045, 0.223));
+    addLimb(fig, P.metal, 0.011, V(s * 0.09, 0.99, 0.137), V(s * 0.165, 0.045, 0.184));
   }
   // Short train pooling behind her
-  add(fig, G.sphere(0.22, 18, 12), P.clothAlt, 0, 0.085, -0.24, 0, 0, 0, 1.45, 0.28, 1.25);
-  add(fig, G.torus(0.27, 0.013, 6, 26), P.metal, 0, 0.105, -0.25, Math.PI / 2, 0, 0, 1, 0.85, 1);
+  add(fig, G.sphere(0.19, 18, 12), P.clothAlt, 0, 0.08, -0.22, 0, 0, 0, 1.3, 0.24, 1.18);
+  add(fig, G.torus(0.225, 0.011, 6, 26), P.metal, 0, 0.098, -0.23, Math.PI / 2, 0, 0, 1, 0.85, 1);
 
   addTorso(fig, P, { mode: 'gown' });
 
   // Royal mantle with ermine collar, falling to the ground behind
-  addCloak(fig, P, 0.15, 0.4, 1.12, 0.83, -0.055, 0.02, P.clothAlt, false);
-  add(fig, G.torus(0.4, 0.017, 6, 28, Math.PI), P.metal, 0, 0.27, -0.055, -Math.PI / 2, 0, 0);
-  add(fig, G.torus(0.15, 0.05, 10, 24, Math.PI), P.fur, 0, 1.365, -0.02, Math.PI / 2, 0, 0, 1.02, 1, 1.1);
-  addErmineSpots(fig, P, 1.33, 0.32, 0.17, 0.39, -0.055);
+  addCloak(fig, P, 0.15, 0.35, 1.12, 0.83, -0.055, 0.02, P.clothAlt, false);
+  add(fig, G.torus(0.35, 0.014, 6, 28, Math.PI), P.metal, 0, 0.27, -0.055, -Math.PI / 2, 0, 0);
+  add(fig, G.torus(0.138, 0.034, 10, 24, Math.PI), P.fur, 0, 1.37, -0.02, Math.PI / 2, 0, 0, 1.02, 1, 1.12);
+  addErmineSpots(fig, P, 1.33, 0.32, 0.16, 0.34, -0.055);
   addClaspChain(fig, P, 1.3);
 
   const wArm = makeArm(P, 1, {
@@ -1568,17 +1614,17 @@ function buildQueen(model, P, profile, index, color, emblem) {
   addOrb(sArm, P, -1);
 
   const head = addHumanHead(fig, P, look, 1.56);
-  head.scale.set(0.95, 1, 0.97);
+  head.scale.set(0.86, 0.91, 0.88);
   // Veil for the Obsidian queen, tiara for the Marble queen
   if (color === 'b') {
-    const veilGeo = ownGeo(new THREE.CylinderGeometry(0.108, 0.19, 0.42, 18, 1, true, Math.PI * 0.5, Math.PI));
+    const veilGeo = ownGeo(new THREE.CylinderGeometry(0.102, 0.17, 0.4, 18, 1, true, Math.PI * 0.5, Math.PI));
     add(head, veilGeo, P.clothAlt, 0, -0.11, -0.02, 0, 0, 0, 1.02, 1, 0.9);
-    add(head, G.torus(0.112, 0.012, 6, 24), P.metal, 0, 0.06, -0.012, Math.PI / 2, 0, 0, 1, 0.92, 1);
-    addCrown(head, P, 0.074, 8, 0.058);
+    add(head, G.torus(0.104, 0.009, 6, 24), P.metal, 0, 0.058, -0.012, Math.PI / 2, 0, 0, 1, 0.92, 1);
+    addCrown(head, P, 0.07, 6, 0.044);
   } else {
-    addCrown(head, P, 0.074, 8, 0.064);
-    add(head, G.torus(0.104, 0.01, 6, 24), P.metal, 0, 0.015, -0.004, Math.PI / 2, 0, 0, 1, 0.95, 1);
-    add(head, G.sphere(0.02, 10, 8), P.gem, 0.09, 0.02, 0.03, 0, 0, 0, 1, 1, 0.6);
+    addCrown(head, P, 0.07, 6, 0.046);
+    add(head, G.torus(0.097, 0.007, 6, 24), P.metal, 0, 0.015, -0.004, Math.PI / 2, 0, 0, 1, 0.95, 1);
+    add(head, G.sphere(0.016, 10, 8), P.gem, 0.084, 0.02, 0.03, 0, 0, 0, 1, 1, 0.6);
   }
   return { fig, wArm, sArm, head };
 }
@@ -1597,22 +1643,22 @@ function buildKing(model, P, profile, index, color, emblem) {
   addEmblem(fig, 0, 1.25, 0.125, P, emblem, 0.62);
 
   // Long royal tabard front and back
-  add(fig, G.box(0.28, 0.6, 0.026), P.cloth, 0, 0.9, 0.142, 0.02, 0, 0);
-  add(fig, G.box(0.28, 0.6, 0.026), P.cloth, 0, 0.9, -0.14, -0.02, 0, 0);
+  add(fig, G.box(0.248, 0.6, 0.024), P.cloth, 0, 0.9, 0.142, 0.02, 0, 0);
+  add(fig, G.box(0.248, 0.6, 0.024), P.cloth, 0, 0.9, -0.14, -0.02, 0, 0);
   for (const s of [-1, 1]) {
-    add(fig, G.box(0.024, 0.6, 0.028), P.metal, s * 0.135, 0.9, 0.146);
-    add(fig, G.box(0.024, 0.6, 0.028), P.metal, s * 0.135, 0.9, -0.144);
+    add(fig, G.box(0.02, 0.6, 0.026), P.metal, s * 0.12, 0.9, 0.146);
+    add(fig, G.box(0.02, 0.6, 0.026), P.metal, s * 0.12, 0.9, -0.144);
   }
-  addEmblem(fig, 0, 0.94, 0.16, P, emblem, 1.02);
+  addEmblem(fig, 0, 0.94, 0.16, P, emblem, 0.94);
   addBelt(fig, P, 1.0, 0.176, P.leather, true, true);
 
   // Great fur-trimmed royal mantle
-  addCloak(fig, P, 0.21, 0.42, 1.24, 0.77, -0.06, 0.02, P.clothAlt, false);
-  add(fig, G.torus(0.42, 0.018, 6, 30, Math.PI), P.metal, 0, 0.16, -0.06, -Math.PI / 2, 0, 0);
-  add(fig, G.torus(0.205, 0.058, 10, 26, Math.PI), P.fur, 0, 1.372, -0.02, Math.PI / 2, 0, 0, 1.02, 1, 1.12);
-  addErmineSpots(fig, P, 1.34, 0.2, 0.22, 0.41, -0.06);
+  addCloak(fig, P, 0.21, 0.365, 1.24, 0.77, -0.06, 0.02, P.clothAlt, false);
+  add(fig, G.torus(0.365, 0.015, 6, 30, Math.PI), P.metal, 0, 0.16, -0.06, -Math.PI / 2, 0, 0);
+  add(fig, G.torus(0.18, 0.038, 10, 26, Math.PI), P.fur, 0, 1.374, -0.02, Math.PI / 2, 0, 0, 1.02, 1, 1.14);
+  addErmineSpots(fig, P, 1.34, 0.2, 0.2, 0.355, -0.06);
   // Second fold of the mantle over the shoulders
-  addCloak(fig, P, 0.23, 0.3, 0.34, 1.2, -0.03, 0.05, P.cloth, false);
+  addCloak(fig, P, 0.225, 0.285, 0.32, 1.2, -0.03, 0.05, P.cloth, false);
   addClaspChain(fig, P, 1.31);
 
   const wArm = makeArm(P, 1, {
@@ -1635,10 +1681,10 @@ function buildKing(model, P, profile, index, color, emblem) {
   addOrb(sArm, P, -1);
 
   const head = addHumanHead(fig, P, look, 1.56);
-  addCrown(head, P, 0.076, 8, 0.125);
-  add(head, G.torus(0.104, 0.011, 6, 24), P.metal, 0, 0.022, -0.004, Math.PI / 2, 0, 0, 1, 0.95, 1);
+  addCrown(head, P, 0.074, 8, 0.092);
+  add(head, G.torus(0.097, 0.008, 6, 24), P.metal, 0, 0.022, -0.004, Math.PI / 2, 0, 0, 1, 0.95, 1);
   for (let i = 0; i < 4; i++) {
-    add(head, G.sphere(0.013, 8, 6), P.gem, (i - 1.5) * 0.05, 0.03, 0.089 - Math.abs(i - 1.5) * 0.012);
+    add(head, G.sphere(0.011, 8, 6), P.gem, (i - 1.5) * 0.046, 0.03, 0.083 - Math.abs(i - 1.5) * 0.012);
   }
   return { fig, wArm, sArm, head };
 }
